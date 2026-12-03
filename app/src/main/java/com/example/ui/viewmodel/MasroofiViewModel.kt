@@ -1423,7 +1423,9 @@ class MasroofiViewModel(
             openingBalanceMinorUnits = state.preferences.openingBalanceMinorUnits,
             currencyCode = state.preferences.currencyCode,
             currencySymbol = state.preferences.currencySymbol,
-            refundAccountingMode = state.preferences.refundAccountingMode
+            refundAccountingMode = state.preferences.refundAccountingMode,
+            debtEntries = state.debtEntries,
+            people = state.people
         )
     }
 

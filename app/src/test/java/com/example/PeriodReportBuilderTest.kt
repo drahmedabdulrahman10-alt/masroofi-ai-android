@@ -1,9 +1,13 @@
 package com.example
 
+import com.example.data.local.DebtEntryEntity
+import com.example.data.local.DebtKind
 import com.example.data.local.DefaultCategories
 import com.example.data.local.DefaultWallets
+import com.example.data.local.PersonEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
+import com.example.domain.FinancialCalculator
 import com.example.domain.report.PeriodReportBuilder
 import com.example.domain.report.PeriodReportHtml
 import org.junit.Assert.assertEquals
@@ -252,5 +256,186 @@ class PeriodReportBuilderTest {
         assertTrue(html.contains("&lt;b&gt;note&lt;/b&gt; &amp; &quot;test&quot;"))
         assertFalse(html.contains("<script>alert"))
         assertFalse(html.contains("<b>note</b>"))
+    }
+
+    @Test
+    fun `debts affect starting closing and running balances without altering income or expense totals`() {
+        val periodStart = 1_730_419_200_000L // 2024-11-01 00:00:00 UTC
+        val periodEnd = 1_733_011_199_000L   // 2024-11-30 23:59:59 UTC
+
+        val ahmed = PersonEntity(id = "p_ahmed", name = "أحمد <script>x</script>")
+        val sara = PersonEntity(id = "p_sara", name = "سارة")
+        val people = listOf(ahmed, sara)
+
+        val txs = listOf(
+            // Prior income: +500 EGP
+            TransactionEntity(
+                id = "tx_prior",
+                description = "مرتب سابق",
+                amountMinorUnits = 50_000L,
+                type = TransactionType.INCOME,
+                categoryId = DefaultCategories.CAT_SALARY,
+                transactionDate = periodStart - 20_000L,
+                walletId = DefaultWallets.BANK_CARD
+            ),
+            // Period expense at +200s: -300 EGP
+            TransactionEntity(
+                id = "tx_in_1",
+                description = "سوبرماركت",
+                amountMinorUnits = 30_000L,
+                type = TransactionType.EXPENSE,
+                categoryId = DefaultCategories.CAT_FOOD,
+                transactionDate = periodStart + 200_000L,
+                walletId = DefaultWallets.CASH
+            ),
+            // Period income at +500s: +100 EGP
+            TransactionEntity(
+                id = "tx_in_2",
+                description = "عمل حر",
+                amountMinorUnits = 10_000L,
+                type = TransactionType.INCOME,
+                categoryId = DefaultCategories.CAT_FREELANCE,
+                transactionDate = periodStart + 500_000L,
+                walletId = DefaultWallets.INSTAPAY
+            )
+        )
+
+        val debts = listOf(
+            // Prior: lent Ahmed 200 EGP (affectsBalance=true -> -200 cash)
+            DebtEntryEntity(
+                id = "d_prior_1",
+                personId = ahmed.id,
+                kind = DebtKind.LENT,
+                amountMinorUnits = 20_000L,
+                entryDate = periodStart - 10_000L,
+                walletId = DefaultWallets.CASH,
+                affectsBalance = true
+            ),
+            // Prior: historical lent Ahmed 100 EGP (affectsBalance=false -> 0 cash)
+            DebtEntryEntity(
+                id = "d_prior_2",
+                personId = ahmed.id,
+                kind = DebtKind.LENT,
+                amountMinorUnits = 10_000L,
+                entryDate = periodStart - 5_000L,
+                walletId = DefaultWallets.CASH,
+                affectsBalance = false
+            ),
+            // Period +100s (before tx_in_1): borrowed 400 EGP from Sara (affectsBalance=true -> +400 cash)
+            DebtEntryEntity(
+                id = "d_in_1",
+                personId = sara.id,
+                kind = DebtKind.BORROWED,
+                amountMinorUnits = 40_000L,
+                entryDate = periodStart + 100_000L,
+                walletId = DefaultWallets.INSTAPAY,
+                note = "سلفة طوارئ",
+                affectsBalance = true
+            ),
+            // Period +300s (between tx_in_1 and tx_in_2): repaid Sara 150 EGP (affectsBalance=true -> -150 cash)
+            DebtEntryEntity(
+                id = "d_in_2",
+                personId = sara.id,
+                kind = DebtKind.I_REPAID,
+                amountMinorUnits = 15_000L,
+                entryDate = periodStart + 300_000L,
+                walletId = DefaultWallets.CASH,
+                affectsBalance = true
+            ),
+            // Period +400s: Ahmed repaid 50 EGP without affecting wallet balance (affectsBalance=false -> 0 cash)
+            DebtEntryEntity(
+                id = "d_in_3",
+                personId = ahmed.id,
+                kind = DebtKind.REPAID_TO_ME,
+                amountMinorUnits = 5_000L,
+                entryDate = periodStart + 400_000L,
+                walletId = DefaultWallets.CASH,
+                affectsBalance = false
+            ),
+            // Period +450s: USD debt (must be ignored in EGP report)
+            DebtEntryEntity(
+                id = "d_usd",
+                personId = ahmed.id,
+                kind = DebtKind.LENT,
+                amountMinorUnits = 50_000L,
+                currencyCode = "USD",
+                entryDate = periodStart + 450_000L,
+                affectsBalance = true
+            ),
+            // After period: must NOT affect period end balances
+            DebtEntryEntity(
+                id = "d_after",
+                personId = ahmed.id,
+                kind = DebtKind.LENT,
+                amountMinorUnits = 90_000L,
+                entryDate = periodEnd + 10_000L,
+                affectsBalance = true
+            )
+        )
+
+        val opening = 100_000L // 1,000 EGP
+        val report = PeriodReportBuilder.build(
+            periodStartMillis = periodStart,
+            periodEndMillis = periodEnd,
+            periodLabel = "نوفمبر 2024",
+            allTransactions = txs,
+            categories = categories,
+            openingBalanceMinorUnits = opening,
+            currencyCode = "EGP",
+            currencySymbol = "ج.م",
+            debtEntries = debts,
+            people = people
+        )
+
+        // Starting balance: 100,000 (opening) + 50,000 (prior tx) - 20,000 (prior lent) = 130,000
+        assertEquals(130_000L, report.startingBalanceMinorUnits)
+
+        // Income and expense totals MUST exclude debts
+        assertEquals(10_000L, report.totalIncomeMinorUnits)
+        assertEquals(30_000L, report.totalExpenseMinorUnits)
+        assertEquals(-20_000L, report.netCashFlowMinorUnits)
+
+        // Closing balance: 130,000 + 40,000 (d_in_1) - 30,000 (tx_in_1) - 15,000 (d_in_2) + 0 (d_in_3) + 10,000 (tx_in_2) = 135,000
+        assertEquals(135_000L, report.closingBalanceMinorUnits)
+
+        // Matches FinancialCalculator.calculateCurrentBalance up to periodEnd (same as Home balance when no future items)
+        val egpHomeBalanceAtEnd = FinancialCalculator.calculateCurrentBalance(
+            openingBalanceMinorUnits = opening,
+            allSavedTransactions = txs.filter { it.currencyCode == "EGP" && it.transactionDate <= periodEnd },
+            debtEntries = debts.filter { it.currencyCode == "EGP" && it.entryDate <= periodEnd }
+        )
+        assertEquals(egpHomeBalanceAtEnd, report.closingBalanceMinorUnits)
+
+        // Chronological interleaved running balance on transaction rows:
+        // tx_in_1 (+200s): 130,000 + 40,000 (d_in_1) - 30,000 = 140,000
+        // tx_in_2 (+500s): 140,000 - 15,000 (d_in_2) + 0 (d_in_3) + 10,000 = 135,000
+        assertEquals(2, report.rows.size)
+        assertEquals(140_000L, report.rows[0].runningBalanceAfterMinorUnits)
+        assertEquals(135_000L, report.rows[1].runningBalanceAfterMinorUnits)
+
+        // Debt rows (EGP in period only -> 3 rows)
+        assertEquals(3, report.debtRows.size)
+        assertEquals(40_000L, report.debtRows[0].cashDeltaMinorUnits)
+        assertEquals(170_000L, report.debtRows[0].runningBalanceAfterMinorUnits)
+        assertEquals(-15_000L, report.debtRows[1].cashDeltaMinorUnits)
+        assertEquals(125_000L, report.debtRows[1].runningBalanceAfterMinorUnits)
+        assertEquals(0L, report.debtRows[2].cashDeltaMinorUnits)
+        assertEquals(125_000L, report.debtRows[2].runningBalanceAfterMinorUnits)
+
+        // Period-end debt summary:
+        // Ahmed: lent (20,000 + 10,000) - repaid (5,000) = 25,000 (ليا)
+        // Sara: borrowed (40,000) - iRepaid (15,000) = 25,000 (عليا)
+        assertEquals(25_000L, report.periodEndDebtOwedToMeMinorUnits)
+        assertEquals(25_000L, report.periodEndDebtIOweMinorUnits)
+        assertEquals(0L, report.periodEndDebtNetMinorUnits)
+
+        // HTML contains "حركات ليا وعليا" section, period-end summary, escaped person name, and non-affecting badge
+        val html = PeriodReportHtml.render(report)
+        assertTrue(html.contains("حركات ليا وعليا (3)"))
+        assertTrue(html.contains("ليا عند الناس (نهاية الفترة)"))
+        assertTrue(html.contains("عليا للناس (نهاية الفترة)"))
+        assertTrue(html.contains("لا يؤثر على الرصيد"))
+        assertTrue(html.contains("أحمد &lt;script&gt;x&lt;/script&gt;"))
+        assertFalse(html.contains("<script>x</script>"))
     }
 }

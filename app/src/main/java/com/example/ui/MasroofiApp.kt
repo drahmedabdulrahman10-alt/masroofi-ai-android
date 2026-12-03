@@ -63,6 +63,7 @@ import com.example.data.preferences.ThemePreference
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.ManualTransactionDialog
 import com.example.ui.screens.AiEntrySheetScreen
+import com.example.ui.screens.DebtsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ReportsScreen
 import com.example.ui.screens.SettingsAndCategoriesScreen
@@ -156,6 +157,8 @@ private fun MasroofiAppContent(
 
         var currentDestination by rememberSaveable { mutableStateOf(MasroofiDestination.HOME) }
         var showAiEntryScreen by rememberSaveable { mutableStateOf(false) }
+        var showDebtsScreen by rememberSaveable { mutableStateOf(false) }
+        var debtsInitialOpenAddPerson by rememberSaveable { mutableStateOf(false) }
 
         var showManualDialog by rememberSaveable { mutableStateOf(false) }
         var manualDialogInitialType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
@@ -187,7 +190,7 @@ private fun MasroofiAppContent(
             }
         }
 
-        if (currentDestination != MasroofiDestination.HOME && !showAiEntryScreen) {
+        if (currentDestination != MasroofiDestination.HOME && !showAiEntryScreen && !showDebtsScreen) {
             BackHandler {
                 currentDestination = MasroofiDestination.HOME
             }
@@ -208,6 +211,25 @@ private fun MasroofiAppContent(
                         onSavedSuccess = { showAiEntryScreen = false }
                     )
                 }
+            )
+        } else if (showDebtsScreen) {
+            DebtsScreen(
+                uiState = uiState,
+                initialOpenAddPerson = debtsInitialOpenAddPerson,
+                snackbarHostState = snackbarHostState,
+                onClose = {
+                    showDebtsScreen = false
+                    debtsInitialOpenAddPerson = false
+                },
+                onToggleHideBalances = viewModel::toggleHideBalances,
+                onSavePerson = viewModel::savePerson,
+                onArchivePerson = viewModel::archivePerson,
+                onDeletePerson = viewModel::deletePerson,
+                onAddDebtEntry = viewModel::addDebtEntry,
+                onUpdateDebtEntry = viewModel::updateDebtEntry,
+                onDeleteDebtEntry = viewModel::deleteDebtEntry,
+                onSettlePerson = viewModel::settlePerson,
+                onShowMessage = viewModel::showMessage
             )
         } else {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -297,7 +319,11 @@ private fun MasroofiAppContent(
                                         },
                                         onChangeMonth = viewModel::setHomeYearMonth,
                                         onSelectWalletFilter = viewModel::setHomeWalletFilter,
-                                        onToggleHideBalances = viewModel::toggleHideBalances
+                                        onToggleHideBalances = viewModel::toggleHideBalances,
+                                        onOpenDebts = { openAddPerson ->
+                                            debtsInitialOpenAddPerson = openAddPerson
+                                            showDebtsScreen = true
+                                        }
                                     )
                                 }
 

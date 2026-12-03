@@ -93,6 +93,8 @@ fun ReportsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val hasPeriodTransactions = uiState.reportPeriodTransactions.isNotEmpty()
+    // The printed statement also lists "ليا وعليا" movements, so allow printing when debts exist.
+    val canPrintReport = hasPeriodTransactions || uiState.debtEntries.isNotEmpty()
     val exportPeriodCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -247,7 +249,7 @@ fun ReportsScreen(
                                 }
                             }
                         },
-                        enabled = hasPeriodTransactions,
+                        enabled = canPrintReport,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 44.dp)
@@ -282,7 +284,7 @@ fun ReportsScreen(
                     }
                 }
 
-                if (!hasPeriodTransactions) {
+                if (!canPrintReport) {
                     Text(
                         text = "لا توجد معاملات في هذه الفترة للطباعة أو التصدير.",
                         style = MaterialTheme.typography.bodySmall,

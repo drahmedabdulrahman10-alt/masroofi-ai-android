@@ -50,6 +50,11 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
+      // `-PqaInstall` builds a side-by-side QA copy (separate package + data) for testing on
+      // a real phone without touching the user's real ledger.
+      if (project.hasProperty("qaInstall")) {
+        applicationIdSuffix = ".qa"
+      }
     }
   }
 

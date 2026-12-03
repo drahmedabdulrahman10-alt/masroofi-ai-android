@@ -1,7 +1,9 @@
 package com.example.domain.report
 
 import com.example.data.local.CategoryEntity
+import com.example.data.local.DebtEntryEntity
 import com.example.data.local.DefaultWallets
+import com.example.data.local.PersonEntity
 import com.example.data.local.RefundAccountingMode
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
@@ -25,6 +27,14 @@ data class PeriodReportRow(
     val runningBalanceAfterMinorUnits: Long
 )
 
+data class PeriodDebtReportRow(
+    val entry: DebtEntryEntity,
+    val personName: String,
+    val walletName: String,
+    val cashDeltaMinorUnits: Long,
+    val runningBalanceAfterMinorUnits: Long
+)
+
 data class PeriodReport(
     val periodStartMillis: Long,
     val periodEndMillis: Long,
@@ -43,12 +53,42 @@ data class PeriodReport(
     val incomeByCategory: List<CategoryBreakdownItem>,
     val walletTotals: List<WalletPeriodSummary>,
     val rows: List<PeriodReportRow>,
-    val periodTransactions: List<TransactionEntity>
+    val periodTransactions: List<TransactionEntity>,
+    val debtRows: List<PeriodDebtReportRow> = emptyList(),
+    val periodEndDebtOwedToMeMinorUnits: Long = 0L,
+    val periodEndDebtIOweMinorUnits: Long = 0L,
+    val periodEndDebtNetMinorUnits: Long = 0L
 )
+
+private sealed interface ChronologicalLedgerEvent {
+    val eventDate: Long
+    val createdAt: Long
+    val sortTieOrder: Int
+    val id: String
+
+    data class TxEvent(val tx: TransactionEntity) : ChronologicalLedgerEvent {
+        override val eventDate: Long get() = tx.transactionDate
+        override val createdAt: Long get() = tx.createdAt
+        override val sortTieOrder: Int get() = 0
+        override val id: String get() = tx.id
+    }
+
+    data class DebtEvent(val entry: DebtEntryEntity) : ChronologicalLedgerEvent {
+        override val eventDate: Long get() = entry.entryDate
+        override val createdAt: Long get() = entry.createdAt
+        override val sortTieOrder: Int get() = 1
+        override val id: String get() = entry.id
+    }
+}
 
 /**
  * Pure-Kotlin builder for a full financial statement over a chosen date range.
- * Reuses [FinancialCalculator] for all balance, income/expense, refund-offset, and category rules.
+ * Reuses [FinancialCalculator] for all balance, income/expense, refund-offset, debt cash-effect,
+ * and category rules.
+ *
+ * Debt movements are presented in a dedicated [debtRows] table (never counted as income/expense),
+ * while chronological running balances across both [rows] and [debtRows] interleave all cash
+ * movements so every row's running balance and the closing balance stay exact.
  */
 object PeriodReportBuilder {
 
@@ -63,18 +103,26 @@ object PeriodReportBuilder {
         currencySymbol: String,
         @Suppress("UNUSED_PARAMETER")
         refundAccountingMode: RefundAccountingMode = RefundAccountingMode.INCOME_CATEGORY,
-        generatedAtMillis: Long = System.currentTimeMillis()
+        generatedAtMillis: Long = System.currentTimeMillis(),
+        debtEntries: List<DebtEntryEntity> = emptyList(),
+        people: List<PersonEntity> = emptyList()
     ): PeriodReport {
         val categoriesMap = categories.associateBy { it.id }
+        val peopleMap = people.associateBy { it.id }
 
         val currencyTxs = allTransactions.filter {
             it.currencyCode.equals(currencyCode, ignoreCase = true)
         }
+        val currencyDebts = debtEntries.filter {
+            it.currencyCode.equals(currencyCode, ignoreCase = true)
+        }
 
         val priorTxs = currencyTxs.filter { it.transactionDate < periodStartMillis }
+        val priorDebts = currencyDebts.filter { it.entryDate < periodStartMillis }
         val startingBalance = FinancialCalculator.calculateCurrentBalance(
             openingBalanceMinorUnits = openingBalanceMinorUnits,
-            allSavedTransactions = priorTxs
+            allSavedTransactions = priorTxs,
+            debtEntries = priorDebts
         )
 
         val periodTxs = FinancialCalculator.filterByDateRange(
@@ -87,12 +135,21 @@ object PeriodReportBuilder {
                 .thenBy { it.id }
         )
 
+        val periodDebts = currencyDebts
+            .filter { it.entryDate in periodStartMillis..periodEndMillis }
+            .sortedWith(
+                compareBy<DebtEntryEntity> { it.entryDate }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.id }
+            )
+
         val totalIncome = FinancialCalculator.calculateTotalIncome(periodTxs)
         val totalExpense = FinancialCalculator.calculateTotalExpenses(periodTxs)
         val netCashFlow = FinancialCalculator.calculateNetCashFlow(periodTxs)
         val closingBalance = FinancialCalculator.calculateCurrentBalance(
             openingBalanceMinorUnits = startingBalance,
-            allSavedTransactions = periodTxs
+            allSavedTransactions = periodTxs,
+            debtEntries = periodDebts
         )
 
         val expenseByCategory = FinancialCalculator.calculateExpenseCategoryBreakdown(
@@ -118,19 +175,70 @@ object PeriodReportBuilder {
             }
             .sortedByDescending { it.incomeMinorUnits + it.expenseMinorUnits }
 
+        // Walk transactions and debt movements together chronologically so runningBalanceAfterMinorUnits
+        // is accurate at every row in both the transactions table and the debts table.
+        val timeline = (periodTxs.map { ChronologicalLedgerEvent.TxEvent(it) } +
+            periodDebts.map { ChronologicalLedgerEvent.DebtEvent(it) })
+            .sortedWith(
+                compareBy<ChronologicalLedgerEvent> { it.eventDate }
+                    .thenBy { it.createdAt }
+                    .thenBy { it.sortTieOrder }
+                    .thenBy { it.id }
+            )
+
         var runningBalance = startingBalance
-        val rows = periodTxs.map { tx ->
-            runningBalance = FinancialCalculator.calculateCurrentBalance(
-                openingBalanceMinorUnits = runningBalance,
-                allSavedTransactions = listOf(tx)
-            )
-            PeriodReportRow(
-                transaction = tx,
-                categoryName = tx.categoryId?.let { categoriesMap[it]?.name } ?: "غير مصنف",
-                walletName = DefaultWallets.fromId(tx.walletId).arabicName,
-                runningBalanceAfterMinorUnits = runningBalance
-            )
+        val rows = ArrayList<PeriodReportRow>(periodTxs.size)
+        val debtRows = ArrayList<PeriodDebtReportRow>(periodDebts.size)
+
+        for (event in timeline) {
+            when (event) {
+                is ChronologicalLedgerEvent.TxEvent -> {
+                    val tx = event.tx
+                    runningBalance = FinancialCalculator.calculateCurrentBalance(
+                        openingBalanceMinorUnits = runningBalance,
+                        allSavedTransactions = listOf(tx)
+                    )
+                    rows.add(
+                        PeriodReportRow(
+                            transaction = tx,
+                            categoryName = tx.categoryId?.let { categoriesMap[it]?.name } ?: "غير مصنف",
+                            walletName = DefaultWallets.fromId(tx.walletId).arabicName,
+                            runningBalanceAfterMinorUnits = runningBalance
+                        )
+                    )
+                }
+
+                is ChronologicalLedgerEvent.DebtEvent -> {
+                    val entry = event.entry
+                    val cashDelta = FinancialCalculator.debtEntryCashDelta(entry)
+                    runningBalance += cashDelta
+                    debtRows.add(
+                        PeriodDebtReportRow(
+                            entry = entry,
+                            personName = peopleMap[entry.personId]?.name ?: "شخص غير محدد",
+                            walletName = DefaultWallets.fromId(entry.walletId).arabicName,
+                            cashDeltaMinorUnits = cashDelta,
+                            runningBalanceAfterMinorUnits = runningBalance
+                        )
+                    )
+                }
+            }
         }
+
+        val debtsUpToPeriodEnd = currencyDebts.filter { it.entryDate <= periodEndMillis }
+        val knownPersonIds = peopleMap.keys
+        val extraPeople = debtsUpToPeriodEnd
+            .asSequence()
+            .map { it.personId }
+            .distinct()
+            .filter { it !in knownPersonIds }
+            .map { pid -> PersonEntity(id = pid, name = "شخص غير محدد") }
+            .toList()
+        val debtSummaryAsOfEnd = FinancialCalculator.buildDebtSummary(
+            people = people + extraPeople,
+            debtEntries = debtsUpToPeriodEnd,
+            activeCurrencyCode = currencyCode
+        )
 
         return PeriodReport(
             periodStartMillis = periodStartMillis,
@@ -150,7 +258,11 @@ object PeriodReportBuilder {
             incomeByCategory = incomeByCategory,
             walletTotals = walletTotals,
             rows = rows,
-            periodTransactions = periodTxs
+            periodTransactions = periodTxs,
+            debtRows = debtRows,
+            periodEndDebtOwedToMeMinorUnits = debtSummaryAsOfEnd.totalOwedToMeMinorUnits,
+            periodEndDebtIOweMinorUnits = debtSummaryAsOfEnd.totalIOweMinorUnits,
+            periodEndDebtNetMinorUnits = debtSummaryAsOfEnd.netOverallMinorUnits
         )
     }
 

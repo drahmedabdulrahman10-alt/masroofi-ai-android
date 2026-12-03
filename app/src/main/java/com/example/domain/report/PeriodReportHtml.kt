@@ -305,6 +305,71 @@ object PeriodReportHtml {
             sb.append("</tbody></table>")
         }
 
+        val hasDebtSection = report.debtRows.isNotEmpty() ||
+            report.periodEndDebtOwedToMeMinorUnits > 0L ||
+            report.periodEndDebtIOweMinorUnits > 0L
+        if (hasDebtSection) {
+            sb.append("<h2>حركات ليا وعليا (${report.debtRows.size})</h2>")
+            val debtNetClass = if (report.periodEndDebtNetMinorUnits >= 0L) "income" else "expense"
+            sb.append("<div class=\"summary-grid\">")
+            appendSummaryBox(
+                sb,
+                "ليا عند الناس (نهاية الفترة)",
+                MoneyUtils.formatMinorUnits(report.periodEndDebtOwedToMeMinorUnits, currency, masked = false),
+                "income"
+            )
+            appendSummaryBox(
+                sb,
+                "عليا للناس (نهاية الفترة)",
+                MoneyUtils.formatMinorUnits(report.periodEndDebtIOweMinorUnits, currency, masked = false),
+                "expense"
+            )
+            appendSummaryBox(
+                sb,
+                "صافي ليا وعليا",
+                MoneyUtils.formatMinorUnits(report.periodEndDebtNetMinorUnits, currency, showPlusSign = true, masked = false),
+                debtNetClass
+            )
+            sb.append("</div>")
+
+            if (report.debtRows.isEmpty()) {
+                sb.append("<p class=\"empty-note\">لا توجد حركات مديونية مسجلة خلال هذه الفترة.</p>")
+            } else {
+                sb.append("<table><thead><tr>")
+                sb.append("<th>التاريخ</th>")
+                sb.append("<th>الشخص</th>")
+                sb.append("<th>النوع</th>")
+                sb.append("<th>المبلغ</th>")
+                sb.append("<th>المحفظة</th>")
+                sb.append("<th>التأثير على الرصيد</th>")
+                sb.append("</tr></thead><tbody>")
+
+                for (debtRow in report.debtRows) {
+                    val entry = debtRow.entry
+                    val dateIso = MoneyUtils.epochMillisToIsoDate(entry.entryDate)
+                    sb.append("<tr>")
+                    sb.append("<td class=\"num\">${escapeHtml(dateIso)}</td>")
+                    sb.append("<td>")
+                    sb.append(escapeHtml(debtRow.personName))
+                    if (entry.note.isNotBlank()) {
+                        sb.append("<span class=\"notes\">${escapeHtml(entry.note)}</span>")
+                    }
+                    sb.append("</td>")
+                    sb.append("<td>${escapeHtml(entry.kind.arabicLabel)}</td>")
+                    sb.append("<td class=\"num\">${escapeHtml(MoneyUtils.formatMinorUnits(entry.amountMinorUnits, currency, masked = false))}</td>")
+                    sb.append("<td>${escapeHtml(debtRow.walletName)}</td>")
+                    if (!entry.affectsBalance) {
+                        sb.append("<td><span class=\"badge\">لا يؤثر على الرصيد</span></td>")
+                    } else {
+                        val deltaClass = if (debtRow.cashDeltaMinorUnits >= 0L) "income" else "expense"
+                        sb.append("<td class=\"num $deltaClass\">${escapeHtml(MoneyUtils.formatMinorUnits(debtRow.cashDeltaMinorUnits, currency, showPlusSign = true, masked = false))}</td>")
+                    }
+                    sb.append("</tr>")
+                }
+                sb.append("</tbody></table>")
+            }
+        }
+
         sb.append("<div class=\"footer\">تم إنشاء هذا التقرير من تطبيق مصروفي • ${escapeHtml(generatedDate)}</div>")
         sb.append("</body></html>")
         return sb.toString()

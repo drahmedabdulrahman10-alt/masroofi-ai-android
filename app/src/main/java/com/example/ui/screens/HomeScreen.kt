@@ -27,11 +27,13 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -67,6 +69,7 @@ import com.example.ui.theme.MasroofiFinanceTheme
 import com.example.ui.theme.MasroofiIcons
 import com.example.ui.viewmodel.MasroofiUiState
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun HomeScreen(
@@ -82,6 +85,7 @@ fun HomeScreen(
     onChangeMonth: (String) -> Unit,
     onSelectWalletFilter: (String) -> Unit = {},
     onToggleHideBalances: () -> Unit = {},
+    onOpenDebts: (openAddPerson: Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val financeColors = MasroofiFinanceTheme.colors
@@ -533,6 +537,199 @@ fun HomeScreen(
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(20.dp)
                         )
+                    }
+                }
+            }
+        }
+
+        // 4.5. "ليا وعليا" Debts Overview Card
+        item {
+            val debtSummary = uiState.debtSummary
+            val topDebtPeople = remember(debtSummary.personBalances) {
+                debtSummary.personBalances
+                    .filter { !it.person.isArchived && it.netMinorUnits != 0L }
+                    .sortedByDescending { abs(it.netMinorUnits) }
+                    .take(3)
+            }
+
+            Card(
+                onClick = { onOpenDebts(false) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_debts_card"),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                shape = RoundedCornerShape(18.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "ليا وعليا",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        TextButton(
+                            onClick = { onOpenDebts(false) },
+                            modifier = Modifier.testTag("home_debts_open_btn")
+                        ) {
+                            Text("التفاصيل")
+                        }
+                    }
+
+                    if (uiState.people.isEmpty()) {
+                        Text(
+                            text = "سجّل الفلوس اللي ليك عند الناس واللي عليك ليهم بسهولة، وتابع رصيد كل شخص أول بأول.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = { onOpenDebts(true) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 44.dp)
+                                .testTag("home_debts_add_first_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("أضف أول شخص")
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                color = financeColors.incomeContainer.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "ليا عند الناس",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = MoneyUtils.formatMinorUnits(
+                                            debtSummary.totalOwedToMeMinorUnits,
+                                            currency,
+                                            masked = hideBalances
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = financeColors.income,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("home_debts_owed_to_me_value")
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "عليا للناس",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = MoneyUtils.formatMinorUnits(
+                                            debtSummary.totalIOweMinorUnits,
+                                            currency,
+                                            masked = hideBalances
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = financeColors.danger,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("home_debts_i_owe_value")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (topDebtPeople.isNotEmpty()) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                topDebtPeople.forEach { bal ->
+                                    val isOwedToMe = bal.netMinorUnits > 0L
+                                    val rowColor = if (isOwedToMe) financeColors.income else financeColors.danger
+                                    val rowPrefix = if (isOwedToMe) "ليك عنده" else "عليك له"
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = bal.person.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "$rowPrefix • ${MoneyUtils.formatMinorUnits(abs(bal.netMinorUnits), currency, masked = hideBalances)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = rowColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = "كل الحسابات المسجلة مسددة حالياً • اضغط للإدارة",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
