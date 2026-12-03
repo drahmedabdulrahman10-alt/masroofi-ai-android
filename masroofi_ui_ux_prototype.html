@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Masroofi AI — مقترح تطوير واجهة وتجربة المستخدم (UI/UX Prototype)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, system-ui, -apple-system, sans-serif;
+      font-feature-settings: "tnum";
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Phone Simulator Theme Tokens */
+    .phone-dark {
+      --p-bg: #0B1120;
+      --p-surface: #152033;
+      --p-surface-2: #1E2D45;
+      --p-border: rgba(148, 163, 184, 0.16);
+      --p-text: #F8FAFC;
+      --p-muted: #94A3B8;
+      --p-primary: #2DD4BF;
+      --p-on-primary: #042F2E;
+      --p-income: #4ADE80;
+      --p-income-bg: rgba(74, 222, 128, 0.14);
+      --p-expense: #FB923C;
+      --p-expense-bg: rgba(251, 146, 60, 0.14);
+      --p-warn: #FBBF24;
+      --p-warn-bg: rgba(251, 191, 36, 0.14);
+      --p-nav: rgba(15, 23, 42, 0.94);
+    }
+    .phone-light {
+      --p-bg: #F1F5F9;
+      --p-surface: #FFFFFF;
+      --p-surface-2: #E2E8F0;
+      --p-border: rgba(15, 23, 42, 0.09);
+      --p-text: #0F172A;
+      --p-muted: #475569;
+      --p-primary: #0F766E;
+      --p-on-primary: #FFFFFF;
+      --p-income: #15803D;
+      --p-income-bg: #DCFCE7;
+      --p-expense: #C2410C;
+      --p-expense-bg: #FFEDD5;
+      --p-warn: #B45309;
+      --p-warn-bg: #FEF3C7;
+      --p-nav: rgba(255, 255, 255, 0.96);
+    }
+    @keyframes pulseWave {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bar { animation: pulseWave 0.9s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 md:p-6">
+
+  <div class="max-w-6xl mx-auto space-y-5">
+    <!-- Top Studio Control Header -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-500/15 text-teal-500">نموذج تفاعلي مقترح (UI/UX v2.0)</span>
+          <span class="text-xs text-[var(--muted-foreground)]">مبني على نتائج الفحص الفعلي لهاتف Samsung Galaxy A23</span>
+        </div>
+        <h1 class="text-lg md:text-xl font-bold mt-1">تطوير واجهة وتجربة استخدام تطبيق مصروفي الذكي</h1>
+      </div>
+
+      <!-- Interactive Simulator Controls -->
+      <div class="flex flex-wrap items-center gap-3">
+        <button id="themeToggleBtn" onclick="togglePhoneTheme()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-[var(--border)] bg-[var(--background)] hover:opacity-90 transition flex items-center gap-2">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">الوضع الداكن</span>
+        </button>
+
+        <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-xs">
+          <span class="text-[var(--muted-foreground)]">اختبار تكبير خط سامسونج:</span>
+          <input id="fontScaleSlider" type="range" min="100" max="122" value="108" oninput="updateFontScale(this.value)" class="w-24 accent-teal-500 cursor-pointer" />
+          <span id="fontScaleValue" class="font-bold tabular-nums w-10 text-left">108%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Grid: Phone Simulator + Key UX Improvements Breakdown -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left/Right Column: Interactive Phone Frame -->
+      <div class="lg:col-span-5 flex justify-center">
+        <div id="phoneFrame" class="phone-dark w-[372px] rounded-[40px] p-3 bg-slate-950 shadow-2xl border-4 border-slate-800 relative">
+          <!-- Speaker Notch -->
+          <div class="w-28 h-5 bg-slate-900 rounded-full mx-auto mb-1.5 flex items-center justify-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-slate-700"></span>
+            <span class="w-10 h-1.5 rounded-full bg-slate-800"></span>
+          </div>
+
+          <!-- Phone Screen Viewport -->
+          <div id="phoneViewport" style="background: var(--p-bg); color: var(--p-text); font-size: 15.1px;" class="rounded-[30px] h-[720px] flex flex-col overflow-hidden relative transition-colors duration-200">
+
+            <!-- Status Bar -->
+            <div class="px-5 pt-2 pb-1 flex items-center justify-between text-[11px] opacity-75 select-none" dir="ltr">
+              <span class="font-semibold tabular-nums">3:45</span>
+              <div class="flex items-center gap-1.5">
+                <span>VoLTE</span>
+                <span>4G</span>
+                <span class="font-semibold tabular-nums">88% 🔋</span>
+              </div>
+            </div>
+
+            <!-- Scrollable Screen Content -->
+            <div id="screenContainer" class="flex-1 overflow-y-auto no-scrollbar px-4 pt-2 pb-24 space-y-3.5">
+              <!-- Populated dynamically by JS -->
+            </div>
+
+            <!-- Quick Manual Entry Modal Overlay (when triggered) -->
+            <div id="manualModal" class="hidden absolute inset-0 z-30 bg-black/60 backdrop-blur-xs flex items-end">
+              <div style="background: var(--p-surface); border-color: var(--p-border);" class="w-full rounded-t-3xl p-4 border-t space-y-3 animate-fade-in">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-bold text-base" id="manualModalTitle">إضافة مصروف سريع</h3>
+                  <button onclick="closeManualModal()" class="w-9 h-9 rounded-full flex items-center justify-center" style="background: var(--p-surface-2);">✕</button>
+                </div>
+                <div>
+                  <div class="text-xs mb-1.5" style="color: var(--p-muted);">اقتراحات بلمسة واحدة من عاداتك:</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button onclick="fillQuick('قهوة', '35', 'أكل وشرب')" class="px-2.5 py-1 rounded-full text-xs font-medium" style="background: var(--p-surface-2);">☕ قهوة (35)</button>
+                    <button onclick="fillQuick('مواصلات أوبر', '85', 'مواصلات')" class="px-2.5 py-1 rounded-full text-xs font-medium" style="background: var(--p-surface-2);">🚕 أوبر (85)</button>
+                    <button onclick="fillQuick('طلبات سوبرماركت', '220', 'طلبات البيت')" class="px-2.5 py-1 rounded-full text-xs font-medium" style="background: var(--p-surface-2);">🛒 سوبرماركت (220)</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <input id="qDesc" placeholder="الوصف" class="col-span-2 px-3 py-2.5 rounded-xl text-sm border bg-transparent" style="border-color: var(--p-border);" />
+                  <input id="qAmount" placeholder="المبلغ" type="number" class="col-span-1 px-3 py-2.5 rounded-xl text-sm border bg-transparent tabular-nums" style="border-color: var(--p-border);" />
+                </div>
+                <div class="flex items-center justify-between gap-2 text-xs">
+                  <div class="flex gap-1.5">
+                    <span class="px-2.5 py-1.5 rounded-lg font-semibold" style="background: var(--p-primary); color: var(--p-on-primary);">اليوم</span>
+                    <span class="px-2.5 py-1.5 rounded-lg" style="background: var(--p-surface-2);">أمس</span>
+                    <span class="px-2.5 py-1.5 rounded-lg" style="background: var(--p-surface-2);">📅 تقويم</span>
+                  </div>
+                  <span id="qCatBadge" class="px-2.5 py-1 rounded-lg font-medium" style="background: var(--p-surface-2);">🍴 أكل وشرب</span>
+                </div>
+                <button onclick="saveQuickDemo()" class="w-full py-3 rounded-xl font-bold text-sm" style="background: var(--p-primary); color: var(--p-on-primary);">حفظ المعاملة فوراً</button>
+              </div>
+            </div>
+
+            <!-- Floating Bottom Navigation Bar with Center AI Magic FAB -->
+            <div style="background: var(--p-nav); border-color: var(--p-border);" class="absolute bottom-0 inset-x-0 h-[72px] border-t backdrop-blur-md px-2 flex items-center justify-around z-20">
+              <button onclick="switchTab('home')" id="tab-home" class="flex flex-col items-center justify-center w-16 py-1 rounded-xl transition">
+                <span class="text-lg leading-none">🏠</span>
+                <span class="text-[11px] font-semibold mt-1">الرئيسية</span>
+              </button>
+
+              <button onclick="switchTab('transactions')" id="tab-transactions" class="flex flex-col items-center justify-center w-16 py-1 rounded-xl transition">
+                <span class="text-lg leading-none">🧾</span>
+                <span class="text-[11px] font-semibold mt-1">المعاملات</span>
+              </button>
+
+              <!-- Center Raised AI & Voice Entry Button -->
+              <button onclick="switchTab('ai')" id="tab-ai" style="background: linear-gradient(135deg, #14B8A6, #0F766E); color: #FFFFFF;" class="-mt-6 w-14 h-14 rounded-2xl shadow-lg flex flex-col items-center justify-center transform hover:scale-105 transition border-2 border-teal-300/30" title="إدخال ذكي بالصوت أو النص">
+                <span class="text-xl leading-none">✨</span>
+                <span class="text-[10px] font-bold mt-0.5">ذكي</span>
+              </button>
+
+              <button onclick="switchTab('reports')" id="tab-reports" class="flex flex-col items-center justify-center w-16 py-1 rounded-xl transition">
+                <span class="text-lg leading-none">📊</span>
+                <span class="text-[11px] font-semibold mt-1">التقارير</span>
+              </button>
+
+              <button onclick="switchTab('settings')" id="tab-settings" class="flex flex-col items-center justify-center w-16 py-1 rounded-xl transition">
+                <span class="text-lg leading-none">⚙️</span>
+                <span class="text-[11px] font-semibold mt-1">الإعدادات</span>
+              </button>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- Design Rationale & Real-Phone Fixes Column -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-bold flex items-center gap-2">
+            <span>🔍</span>
+            <span>ماذا عالجنا في هذا التصميم بناءً على شاشة هاتفك الفعلي (`Samsung A23`)؟</span>
+          </h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-teal-500">1. إنهاء قَصّ النصوص وانكسار الكلمات نهائياً</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                في هاتفك انقصّ سطر <code>"أو الصوت"</code> وانكسرت كلمة <code>"مصروف"</code> إلى <code>"مصرو / ف"</code> بسبب الارتفاع الثابت وازدحام الأزرار. استبدلناها بارتفاع مرن (<code>minHeight</code>) وزرّين عريضين واضحين مع نقل زر <strong>الإدخال الذكي ✨</strong> لمركز الشريط السفلي تحت الإبهام مباشرة.
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-teal-500">2. إخفاء الرصيد بلمسة واحدة + شرائح المحافظ</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                أضفنا زر العين (<code>👁 إخفاء الرصيد</code>) في بطاقة الرصيد لحماية الخصوصية في المواصلات والأماكن العامة، مع شرائح تصفية سريعة أعلى الرئيسية (<code>الكل</code>، <code>كاش</code>، <code>انستاباي</code>، <code>فودافون كاش</code>).
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-teal-500">3. إصلاح تداخل بطاقة مراجعة الـ AI وتفاوت بطاقات التقارير</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                بدلاً من تصادم عنوان المراجعة مع <code>صافي الدفعة</code> في سطر واحد، صممنا شريط إحصائيات ثلاثي متناسق (<code>دخل</code> | <code>مصروف</code> | <code>الصافي</code>) بارتفاعات متساوية تماماً في كلٍ من شاشة المراجعة وشاشة التقارير.
+              </p>
+            </div>
+
+            <div class="p-3.5 rounded-xl border border-[var(--border)] bg-[var(--background)] space-y-1">
+              <div class="font-bold text-teal-500">4. تبويب التصنيفات وتنظيف شاشة الإعدادات</div>
+              <p class="text-[var(--muted-foreground)] leading-relaxed">
+                بدلاً من عرض 15 تصنيفاً دفعة واحدة مع 3 أزرار ضيقة تسببت في كسر <code>"(مصرو / ف)"</code> على شاشة هاتفك، فصلناها إلى تبويبَي <code>مصروفات</code> و <code>دخل</code> قابلة للطيّ مع تصميم صف نظيف لا يكسر أي كلمة حتى عند تكبير الخط إلى <code>122%</code>!
+              </p>
+            </div>
+          </div>
+
+          <!-- Quick Screen Jump Buttons for Easy Inspection -->
+          <div class="pt-2 border-t border-[var(--border)]">
+            <div class="text-xs text-[var(--muted-foreground)] mb-2">اضغط لتجربة الشاشات الخمس داخل الهاتف التفاعلي:</div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="switchTab('home')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-500 hover:bg-teal-500/25 transition">1. الرئيسية (Bento + المحافظ)</button>
+              <button onclick="switchTab('ai')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-500 hover:bg-teal-500/25 transition">2. الإدخال الذكي والصوتي ✨</button>
+              <button onclick="switchTab('transactions')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-500 hover:bg-teal-500/25 transition">3. سجل المعاملات المجمّع</button>
+              <button onclick="switchTab('reports')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-500 hover:bg-teal-500/25 transition">4. التقارير التفاعلية</button>
+              <button onclick="switchTab('settings')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 text-teal-500 hover:bg-teal-500/25 transition">5. الإعدادات والتصنيفات المقسمة</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Checklist of What Will Be Implemented Upon Approval -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-2.5 text-xs">
+          <div class="font-bold text-sm">✅ جاهز للتنفيذ في كود `Jetpack Compose` فور موافقتك:</div>
+          <ul class="space-y-1.5 text-[var(--muted-foreground)] list-disc pr-4">
+            <li>إعادة تصميم `BottomBar` مع الزر المركزي العائم `✨ AI` لفتح الإدخال الصوتي/النصي بيد واحدة من أي شاشة.</li>
+            <li>تحديث `HomeScreen` ببطاقة الرصيد الجديدة (مع زر إخفاء الرصيد للخصوصية `••••`)، ومؤشر الحد اليومي الآمن للميزانية، وأزرار مرنة لا تقص أي نص عند تكبير الخطوط في هواتف سامسونج.</li>
+            <li>تحديث `AiEntrySheetScreen` بشريط الملخص الثلاثي المنظم وتجربة التسجيل الصوتي الحية ولصق رسائل `InstaPay`/البنوك.</li>
+            <li>تحديث `ReportsScreen` ببطاقات موحدة الارتفاع ورسم دونات وأعمدة تفاعلي بالكامل.</li>
+            <li>تحديث `SettingsAndCategoriesScreen` بأقسام قابلة للطيّ وتبويبات (`مصروفات` / `دخل`) تمنع ازدحام الشاشة وانكسار الكلمات.</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const state = {
+      tab: 'home',
+      dark: true,
+      hideBalance: false,
+      wallet: 'الكل',
+      catTab: 'EXPENSE',
+      categoriesExpanded: true,
+      selectedReportCat: 'أكل وشرب',
+      isListening: false,
+      aiAnalyzed: true,
+      aiText: 'قبضت 8000 جنيه مرتب ودفعت إيجار 2000 جنيه واشتريت امبارح طلبات للبيت بـ 450 جنيه',
+      transactions: [
+        { id: 1, desc: 'طلبات سوبرماركت', cat: 'طلبات البيت', icon: '🛒', color: '#0D9488', amount: -450, wallet: 'انستاباي', date: '2026-11-17', ai: true },
+        { id: 2, desc: 'إيجار الشقة', cat: 'طلبات البيت', icon: '🏠', color: '#0D9488', amount: -2000, wallet: 'كاش', date: '2026-11-18', ai: true },
+        { id: 3, desc: 'مرتب شهر نوفمبر', cat: 'مرتب', icon: '💵', color: '#16A34A', amount: 8000, wallet: 'انستاباي', date: '2026-11-18', ai: true },
+        { id: 4, desc: 'مشوار أوبر للمكتب', cat: 'مواصلات', icon: '🚕', color: '#2563EB', amount: -95, wallet: 'فودافون كاش', date: '2026-11-16', ai: false },
+        { id: 5, desc: 'قهوة وفطار', cat: 'أكل وشرب', icon: '☕', color: '#EA580C', amount: -110, wallet: 'كاش', date: '2026-11-16', ai: false }
+      ]
+    };
+
+    function fmtMoney(val, showPlus = false) {
+      if (state.hideBalance) return '•••• ج.م';
+      const abs = Math.abs(val).toLocaleString('en-US');
+      const sign = val < 0 ? '-' : (showPlus && val > 0 ? '+' : '');
+      return `${sign}${abs} ج.م`;
+    }
+
+    function togglePhoneTheme() {
+      state.dark = !state.dark;
+      const frame = document.getElementById('phoneFrame');
+      frame.className = (state.dark ? 'phone-dark' : 'phone-light') + ' w-[372px] rounded-[40px] p-3 bg-slate-950 shadow-2xl border-4 border-slate-800 relative';
+      document.getElementById('themeIcon').textContent = state.dark ? '🌙' : '☀️';
+      document.getElementById('themeLabel').textContent = state.dark ? 'الوضع الداكن' : 'الوضع الفاتح';
+      render();
+    }
+
+    function updateFontScale(val) {
+      document.getElementById('fontScaleValue').textContent = val + '%';
+      const px = (14 * (parseInt(val, 10) / 100)).toFixed(1);
+      document.getElementById('phoneViewport').style.fontSize = px + 'px';
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      render();
+    }
+
+    function openManualModal(type) {
+      document.getElementById('manualModalTitle').textContent = type === 'INCOME' ? 'إضافة دخل سريع' : 'إضافة مصروف سريع';
+      document.getElementById('manualModal').classList.remove('hidden');
+    }
+
+    function closeManualModal() {
+      document.getElementById('manualModal').classList.add('hidden');
+    }
+
+    function fillQuick(desc, amount, cat) {
+      document.getElementById('qDesc').value = desc;
+      document.getElementById('qAmount').value = amount;
+      document.getElementById('qCatBadge').textContent = '🏷️ ' + cat;
+    }
+
+    function saveQuickDemo() {
+      const desc = document.getElementById('qDesc').value.trim() || 'قهوة سريعة';
+      const amt = parseFloat(document.getElementById('qAmount').value) || 35;
+      state.transactions.unshift({
+        id: Date.now(),
+        desc,
+        cat: 'أكل وشرب',
+        icon: '☕',
+        color: '#EA580C',
+        amount: -Math.abs(amt),
+        wallet: state.wallet === 'الكل' ? 'كاش' : state.wallet,
+        date: '2026-11-18',
+        ai: false
+      });
+      closeManualModal();
+      render();
+    }
+
+    function renderHome() {
+      const filtered = state.wallet === 'الكل'
+        ? state.transactions
+        : state.transactions.filter(t => t.wallet === state.wallet);
+      const income = filtered.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+      const expense = filtered.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
+      const balance = 1500 + income - expense;
+      const budgetLimit = 5000;
+      const pct = Math.min(100, Math.round((expense / budgetLimit) * 100));
+      const dailySafe = Math.max(0, Math.round((budgetLimit - expense) / 12));
+
+      const wallets = ['الكل', 'كاش', 'انستاباي', 'فودافون كاش'];
+
+      return `
+        <!-- Header + Compact Month Selector -->
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-bold text-lg leading-tight">مصروفي الذكي</h2>
+            <p class="text-[11px]" style="color: var(--p-muted);">دفترك المالي الشخصي والمحلي</p>
+          </div>
+          <div style="background: var(--p-surface);" class="px-2.5 py-1.5 rounded-xl border flex items-center gap-2 text-xs font-semibold tabular-nums" style="border-color: var(--p-border);">
+            <button class="px-1 opacity-75 hover:opacity-100">❯</button>
+            <span>2026-11</span>
+            <button class="px-1 opacity-75 hover:opacity-100">❮</button>
+          </div>
+        </div>
+
+        <!-- Wallet Filter Pills -->
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          ${wallets.map(w => `
+            <button onclick="state.wallet='${w}'; render();"
+              style="${state.wallet === w ? 'background: var(--p-primary); color: var(--p-on-primary);' : 'background: var(--p-surface); color: var(--p-muted); border-color: var(--p-border);'}"
+              class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition">
+              ${w === 'الكل' ? 'كل المحافظ' : w}
+            </button>
+          `).join('')}
+        </div>
+
+        <!-- Unified Hero Balance Bento Card -->
+        <div style="background: linear-gradient(135deg, #0F766E, #115E59);" class="rounded-3xl p-4 text-white shadow-md space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-teal-100 font-medium">الرصيد الصافي (${state.wallet})</span>
+              <button onclick="state.hideBalance=!state.hideBalance; render();" class="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 text-[11px] transition" title="إخفاء/إظهار الرصيد">
+                ${state.hideBalance ? '🙈 إظهار' : '👁 إخفاء'}
+              </button>
+            </div>
+            <span class="text-[11px] px-2 py-0.5 rounded-lg bg-black/20 text-teal-100">افتتاحي: ${state.hideBalance ? '•••' : '1,500 ج.م'}</span>
+          </div>
+
+          <div class="text-3xl font-extrabold tabular-nums tracking-tight">${fmtMoney(balance)}</div>
+
+          <!-- Equal-Height Split Row Inside Hero -->
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <div class="rounded-2xl bg-black/20 px-3 py-2">
+              <div class="text-[11px] text-emerald-200 flex items-center gap-1"><span>↗</span><span>دخل الشهر</span></div>
+              <div class="font-bold text-sm tabular-nums mt-0.5 text-emerald-300">${fmtMoney(income, true)}</div>
+            </div>
+            <div class="rounded-2xl bg-black/20 px-3 py-2">
+              <div class="text-[11px] text-orange-200 flex items-center gap-1"><span>↘</span><span>مصروف الشهر</span></div>
+              <div class="font-bold text-sm tabular-nums mt-0.5 text-orange-300">${fmtMoney(-expense)}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ergonomic 2-Button Quick Entry (Zero Clipping at Any Font Size!) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="openManualModal('EXPENSE')" style="background: var(--p-expense-bg); color: var(--p-expense);" class="min-h-[48px] px-3 py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition hover:opacity-90">
+            <span>➖</span>
+            <span>إضافة مصروف</span>
+          </button>
+          <button onclick="openManualModal('INCOME')" style="background: var(--p-income-bg); color: var(--p-income);" class="min-h-[48px] px-3 py-2.5 rounded-2xl font-bold text-xs flex items-center justify-center gap-1.5 transition hover:opacity-90">
+            <span>➕</span>
+            <span>إضافة دخل</span>
+          </button>
+        </div>
+
+        <!-- Smart Budget + Daily Safe Allowance Card -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-xs">🎯 ميزانية نوفمبر (${pct}%)</span>
+            <span class="text-xs font-bold tabular-nums" style="color: var(--p-primary);">متبقي ${fmtMoney(budgetLimit - expense)}</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full overflow-hidden" style="background: var(--p-surface-2);">
+            <div class="h-full rounded-full transition-all duration-300" style="width: ${pct}%; background: var(--p-primary);"></div>
+          </div>
+          <div style="background: var(--p-surface-2);" class="rounded-xl px-3 py-2 flex items-center justify-between text-[11px]">
+            <span style="color: var(--p-muted);">💡 الحد اليومي الآمن لباقي الشهر:</span>
+            <span class="font-bold tabular-nums">${state.hideBalance ? '•••' : dailySafe + ' ج.م / يوم'}</span>
+          </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-xs">أحدث المعاملات</span>
+            <button onclick="switchTab('transactions')" class="text-xs font-semibold" style="color: var(--p-primary);">عرض الكل (${filtered.length})</button>
+          </div>
+          ${filtered.slice(0, 3).map(tx => renderTxCard(tx)).join('')}
+        </div>
+      `;
+    }
+
+    function renderTxCard(tx) {
+      const isInc = tx.amount > 0;
+      return `
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3 border flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-base shrink-0" style="background: ${tx.color}22;">
+              ${tx.icon}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-xs truncate">${tx.desc}</span>
+                ${tx.ai ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold" style="background: var(--p-surface-2); color: var(--p-primary);">AI</span>` : ''}
+              </div>
+              <div class="text-[11px] mt-0.5 truncate" style="color: var(--p-muted);">
+                ${tx.cat} • ${tx.wallet} • ${tx.date.slice(5)}
+              </div>
+            </div>
+          </div>
+          <div class="text-left shrink-0">
+            <div class="font-bold text-xs tabular-nums" style="color: ${isInc ? 'var(--p-income)' : 'var(--p-expense)'};">
+              ${fmtMoney(tx.amount, true)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAiSheet() {
+      return `
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-base">✨ الإدخال الذكي بالصوت أو النص</h2>
+            <p class="text-[11px]" style="color: var(--p-muted);">يفهم العامية المصرية، التواريخ النسبية، ورسائل البنوك</p>
+          </div>
+          <button onclick="switchTab('home')" class="w-9 h-9 rounded-full flex items-center justify-center text-xs" style="background: var(--p-surface);">✕</button>
+        </div>
+
+        <!-- Input & Voice Box -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-3">
+          <textarea oninput="state.aiText=this.value" rows="3" class="w-full rounded-xl p-2.5 text-xs border bg-transparent leading-relaxed resize-none" style="border-color: var(--p-border);">${state.aiText}</textarea>
+
+          <!-- Quick Multimodal Tools Row -->
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="state.aiText='تم خصم مبلغ 450.00 EGP من بطاقتك لدى كارفور المعادي'; state.aiAnalyzed=true; render();" style="background: var(--p-surface-2);" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1">
+              <span>📋</span><span>لصق رسالة بنك/انستاباي</span>
+            </button>
+            <button onclick="state.isListening=!state.isListening; render();" style="${state.isListening ? 'background: var(--p-expense-bg); color: var(--p-expense);' : 'background: var(--p-surface-2);'}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold flex items-center gap-1">
+              <span>🎤</span><span>${state.isListening ? 'إيقاف التسجيل' : 'إملاء صوتي'}</span>
+            </button>
+          </div>
+
+          ${state.isListening ? `
+            <div style="background: var(--p-surface-2);" class="rounded-xl p-2.5 flex items-center justify-between">
+              <span class="text-xs font-semibold" style="color: var(--p-primary);">جاري الاستماع باللهجة المصرية...</span>
+              <div class="flex items-center gap-1 h-4">
+                <span class="w-1 h-4 bg-teal-400 rounded wave-bar"></span>
+                <span class="w-1 h-3 bg-teal-400 rounded wave-bar" style="animation-delay:0.15s"></span>
+                <span class="w-1 h-4 bg-teal-400 rounded wave-bar" style="animation-delay:0.3s"></span>
+                <span class="w-1 h-2.5 bg-teal-400 rounded wave-bar" style="animation-delay:0.45s"></span>
+              </div>
+            </div>
+          ` : ''}
+
+          <button onclick="state.aiAnalyzed=true; render();" class="w-full min-h-[46px] py-2.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5" style="background: var(--p-primary); color: var(--p-on-primary);">
+            <span>✨</span><span>تحليل المعاملات وفصل الأصناف</span>
+          </button>
+        </div>
+
+        ${state.aiAnalyzed ? `
+          <!-- Redesigned Non-Colliding Batch Summary Header! -->
+          <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-xs">مراجعة المعاملات المقترحة (3)</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold" style="background: var(--p-surface-2); color: var(--p-primary);">محلل محلي فوري</span>
+            </div>
+            <!-- Clean 3-Column Pill Summary (Fixes Text Collision on Samsung A23!) -->
+            <div class="grid grid-cols-3 gap-1.5 text-center">
+              <div class="rounded-xl p-2" style="background: var(--p-income-bg);">
+                <div class="text-[10px]" style="color: var(--p-income);">إجمالي الدخل</div>
+                <div class="font-bold text-xs tabular-nums mt-0.5" style="color: var(--p-income);">+8,000</div>
+              </div>
+              <div class="rounded-xl p-2" style="background: var(--p-expense-bg);">
+                <div class="text-[10px]" style="color: var(--p-expense);">المصروفات</div>
+                <div class="font-bold text-xs tabular-nums mt-0.5" style="color: var(--p-expense);">-2,450</div>
+              </div>
+              <div class="rounded-xl p-2" style="background: var(--p-surface-2);">
+                <div class="text-[10px]" style="color: var(--p-muted);">صافي الدفعة</div>
+                <div class="font-bold text-xs tabular-nums mt-0.5" style="color: var(--p-primary);">+5,550 ج.م</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Compact Draft Cards -->
+          <div class="space-y-2">
+            <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3 border space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold" style="background: var(--p-income-bg); color: var(--p-income);">دخل • مرتب</span>
+                <span class="text-[11px] tabular-nums" style="color: var(--p-muted);">📅 2026-11-18</span>
+              </div>
+              <div class="flex items-center justify-between font-bold text-xs">
+                <span>مرتب</span>
+                <span class="tabular-nums" style="color: var(--p-income);">+8,000 ج.م</span>
+              </div>
+            </div>
+
+            <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3 border space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold" style="background: var(--p-expense-bg); color: var(--p-expense);">مصروف • طلبات البيت</span>
+                <span class="text-[11px] tabular-nums" style="color: var(--p-muted);">📅 2026-11-17 (امبارح)</span>
+              </div>
+              <div class="flex items-center justify-between font-bold text-xs">
+                <span>طلبات للبيت</span>
+                <span class="tabular-nums" style="color: var(--p-expense);">-450 ج.م</span>
+              </div>
+            </div>
+          </div>
+
+          <button onclick="switchTab('home')" class="w-full min-h-[48px] py-3 rounded-2xl font-bold text-xs" style="background: var(--p-primary); color: var(--p-on-primary);">
+            ✓ حفظ جميع المعاملات (3)
+          </button>
+        ` : ''}
+      `;
+    }
+
+    function renderTransactions() {
+      return `
+        <div>
+          <h2 class="font-bold text-lg">سجل المعاملات</h2>
+          <p class="text-[11px]" style="color: var(--p-muted);">بحث فوري وتجميع يومي بصافي كل يوم</p>
+        </div>
+
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl px-3 py-2 border flex items-center gap-2">
+          <span>🔍</span>
+          <input placeholder="ابحث بالوصف، المحفظة، أو الملاحظات..." class="w-full bg-transparent text-xs outline-none" />
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1 text-[11px]" style="color: var(--p-muted);">
+            <span class="font-bold">اليوم • 2026-11-18</span>
+            <span class="font-bold tabular-nums" style="color: var(--p-income);">صافي اليوم: +6,000 ج.م</span>
+          </div>
+          ${state.transactions.filter(t => t.date === '2026-11-18').map(renderTxCard).join('')}
+
+          <div class="flex items-center justify-between px-1 pt-2 text-[11px]" style="color: var(--p-muted);">
+            <span class="font-bold">أمس • 2026-11-17</span>
+            <span class="font-bold tabular-nums" style="color: var(--p-expense);">صافي اليوم: -450 ج.م</span>
+          </div>
+          ${state.transactions.filter(t => t.date !== '2026-11-18').map(renderTxCard).join('')}
+        </div>
+      `;
+    }
+
+    function renderReports() {
+      const cats = [
+        { name: 'طلبات البيت', amount: 2450, pct: 92, color: '#0D9488' },
+        { name: 'أكل وشرب', amount: 110, pct: 4, color: '#EA580C' },
+        { name: 'مواصلات', amount: 95, pct: 4, color: '#2563EB' }
+      ];
+      return `
+        <div>
+          <h2 class="font-bold text-lg">التقارير والإحصائيات</h2>
+          <p class="text-[11px]" style="color: var(--p-muted);">بطاقات موحدة الارتفاع ورسوم تفاعلية</p>
+        </div>
+
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background: var(--p-primary); color: var(--p-on-primary);">هذا الشهر</span>
+          <span class="px-3 py-1 rounded-full text-xs" style="background: var(--p-surface);">الشهر السابق</span>
+          <span class="px-3 py-1 rounded-full text-xs" style="background: var(--p-surface);">هذا الأسبوع</span>
+          <span class="px-3 py-1 rounded-full text-xs" style="background: var(--p-surface);">فترة مخصصة</span>
+        </div>
+
+        <!-- Equal-Height Grid (Fixes Uneven Middle Card on Samsung A23!) -->
+        <div class="grid grid-cols-3 gap-2 items-stretch">
+          <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-2.5 border flex flex-col justify-between">
+            <span class="text-[11px]" style="color: var(--p-muted);">الدخل</span>
+            <span class="font-bold text-xs tabular-nums mt-1.5" style="color: var(--p-income);">8,000 ج.م</span>
+          </div>
+          <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-2.5 border flex flex-col justify-between">
+            <span class="text-[11px]" style="color: var(--p-muted);">المصروفات</span>
+            <span class="font-bold text-xs tabular-nums mt-1.5" style="color: var(--p-expense);">2,655 ج.م</span>
+          </div>
+          <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-2.5 border flex flex-col justify-between">
+            <span class="text-[11px]" style="color: var(--p-muted);">الصافي</span>
+            <span class="font-bold text-xs tabular-nums mt-1.5" style="color: var(--p-income);">+5,345 ج.م</span>
+          </div>
+        </div>
+
+        <!-- Interactive Category Breakdown -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-3">
+          <div class="font-bold text-xs">توزيع المصروفات (اضغط للتفاصيل)</div>
+          <div class="space-y-2">
+            ${cats.map(c => `
+              <button onclick="state.selectedReportCat='${c.name}'; render();"
+                style="${state.selectedReportCat === c.name ? 'background: var(--p-surface-2);' : ''}"
+                class="w-full p-2 rounded-xl text-right space-y-1.5 transition">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">${c.name}</span>
+                  <span class="font-bold tabular-nums">${c.amount.toLocaleString()} ج.م (${c.pct}%)</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--p-bg);">
+                  <div class="h-full rounded-full" style="width: ${c.pct}%; background: ${c.color};"></div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- AI Smart Insight Card -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-xs" style="color: var(--p-primary);">✨ ملخص ذكي (AI)</span>
+            <span class="text-[10px]" style="color: var(--p-muted);">محسوب محلياً</span>
+          </div>
+          <p class="text-xs leading-relaxed" style="color: var(--p-muted);">
+            حافظت هذا الشهر على فائض نقدي ممتاز (+5,345 ج.م). يمثل تصنيف (طلبات البيت) 92% من مصروفاتك بسبب بند الإيجار الأساسي.
+          </p>
+        </div>
+      `;
+    }
+
+    function renderSettings() {
+      const expCats = [
+        { name: 'أكل وشرب', total: '110 ج.م', icon: '🍴', color: '#EA580C' },
+        { name: 'طلبات البيت', total: '2,450 ج.م', icon: '🛒', color: '#0D9488' },
+        { name: 'مواصلات', total: '95 ج.م', icon: '🚕', color: '#2563EB' },
+        { name: 'صحة وأدوية', total: '0 ج.م', icon: '💊', color: '#DC2626' }
+      ];
+      const incCats = [
+        { name: 'مرتب', total: '8,000 ج.م', icon: '💵', color: '#16A34A' },
+        { name: 'عمل حر', total: '0 ج.م', icon: '💼', color: '#0F766E' },
+        { name: 'استرداد', total: '0 ج.م', icon: '↩️', color: '#0284C7' }
+      ];
+      const list = state.catTab === 'EXPENSE' ? expCats : incCats;
+
+      return `
+        <div>
+          <h2 class="font-bold text-lg">الإعدادات والتخصيص</h2>
+          <p class="text-[11px]" style="color: var(--p-muted);">مرتبة في بطاقات واضحة بدون تمرير طويل مرهق</p>
+        </div>
+
+        <!-- Quick Preferences Card FIRST (Reachable Immediately!) -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-3">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold">🤖 مزود الذكاء الاصطناعي</span>
+            <span class="px-2.5 py-1 rounded-lg font-semibold" style="background: var(--p-surface-2); color: var(--p-primary);">Gemini 2.5 Flash</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold">💱 العملة الافتراضية</span>
+            <span class="px-2.5 py-1 rounded-lg font-semibold" style="background: var(--p-surface-2);">جنيه مصري (EGP)</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button style="background: var(--p-surface-2);" class="py-2 rounded-xl text-xs font-semibold">📥 تصدير JSON</button>
+            <button style="background: var(--p-surface-2);" class="py-2 rounded-xl text-xs font-semibold">📊 تصدير CSV</button>
+          </div>
+        </div>
+
+        <!-- Tabbed & Clean Categories Card (Fixes "(مصرو / ف)" Mid-Word Break!) -->
+        <div style="background: var(--p-surface); border-color: var(--p-border);" class="rounded-2xl p-3.5 border space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-xs">🏷️ إدارة التصنيفات</span>
+            <button class="px-2.5 py-1 rounded-lg text-xs font-bold" style="background: var(--p-primary); color: var(--p-on-primary);">+ تصنيف جديد</button>
+          </div>
+
+          <!-- Segmented Expense / Income Switcher (Eliminates Repeating "(مصروف)" on Every Row!) -->
+          <div style="background: var(--p-bg);" class="grid grid-cols-2 p-1 rounded-xl text-xs font-semibold">
+            <button onclick="state.catTab='EXPENSE'; render();"
+              style="${state.catTab === 'EXPENSE' ? 'background: var(--p-surface); color: var(--p-text);' : 'color: var(--p-muted);'}"
+              class="py-1.5 rounded-lg transition">تصنيفات المصروفات (10)</button>
+            <button onclick="state.catTab='INCOME'; render();"
+              style="${state.catTab === 'INCOME' ? 'background: var(--p-surface); color: var(--p-text);' : 'color: var(--p-muted);'}"
+              class="py-1.5 rounded-lg transition">تصنيفات الدخل (5)</button>
+          </div>
+
+          <div class="space-y-2">
+            ${list.map(c => `
+              <div style="background: var(--p-bg);" class="rounded-xl px-3 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0" style="background: ${c.color}22;">${c.icon}</span>
+                  <div class="min-w-0">
+                    <div class="font-bold text-xs truncate">${c.name}</div>
+                    <div class="text-[11px] tabular-nums" style="color: var(--p-muted);">المسجل: ${c.total}</div>
+                  </div>
+                </div>
+                <button style="background: var(--p-surface);" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0">تعديل ✎</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const container = document.getElementById('screenContainer');
+      if (state.tab === 'home') container.innerHTML = renderHome();
+      else if (state.tab === 'ai') container.innerHTML = renderAiSheet();
+      else if (state.tab === 'transactions') container.innerHTML = renderTransactions();
+      else if (state.tab === 'reports') container.innerHTML = renderReports();
+      else if (state.tab === 'settings') container.innerHTML = renderSettings();
+
+      ['home', 'transactions', 'reports', 'settings'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (!el) return;
+        el.style.color = state.tab === t ? 'var(--p-primary)' : 'var(--p-muted)';
+      });
+    }
+
+    render();
+  </script>
+</body>
+</html>

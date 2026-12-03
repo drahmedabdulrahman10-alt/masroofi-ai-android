@@ -1,0 +1,1936 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الفحص المعماري والجنائي الشامل — مصروفي الذكي (Masroofi AI)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-deep: #070b14;
+      --bg-surface: #0f172a;
+      --bg-card: #131e35;
+      --bg-card-alt: #182642;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+
+      /* Semantic Severity System */
+      --crit-bg: rgba(239, 68, 68, 0.14);
+      --crit-border: rgba(239, 68, 68, 0.45);
+      --crit-text: #fca5a5;
+      --crit-accent: #ef4444;
+
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(245, 158, 11, 0.45);
+      --warn-text: #fcd34d;
+      --warn-accent: #f59e0b;
+
+      --clean-bg: rgba(59, 130, 246, 0.14);
+      --clean-border: rgba(59, 130, 246, 0.45);
+      --clean-text: #93c5fd;
+      --clean-accent: #3b82f6;
+
+      --good-bg: rgba(16, 185, 129, 0.14);
+      --good-border: rgba(16, 185, 129, 0.45);
+      --good-text: #6ee7b7;
+      --good-accent: #10b981;
+
+      --brand-teal: #14b8a6;
+      --brand-glow: rgba(20, 184, 166, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 15% 15%, rgba(20, 184, 166, 0.09), transparent 42%),
+                  radial-gradient(circle at 85% 85%, rgba(59, 130, 246, 0.08), transparent 42%),
+                  var(--bg-deep);
+      color: var(--text-primary);
+      font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+      overflow: hidden;
+      line-height: 1.65;
+    }
+
+    /* Top Progress Bar & Header */
+    .top-progress-track {
+      position: fixed;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.07);
+      z-index: 100;
+    }
+
+    .top-progress-fill {
+      height: 100%;
+      width: 8.33%;
+      background: linear-gradient(90deg, #3b82f6, #14b8a6, #10b981);
+      transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 0 12px var(--brand-glow);
+    }
+
+    .deck-header {
+      position: fixed;
+      top: 4px;
+      right: 0;
+      left: 0;
+      height: 60px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(7, 11, 20, 0.84);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 90;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .drawer-btn {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 7px 13px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .drawer-btn:hover {
+      border-color: var(--brand-teal);
+      background: var(--bg-card-alt);
+    }
+
+    .deck-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .deck-subtitle {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-right: 8px;
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .readonly-pill {
+      background: var(--good-bg);
+      border: 1px solid var(--good-border);
+      color: var(--good-text);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    .slide-counter {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+
+    /* Slide Viewport */
+    .slides-viewport {
+      position: fixed;
+      top: 64px;
+      bottom: 68px;
+      right: 0;
+      left: 0;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 26px 36px 34px;
+      overflow-y: auto;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(-28px) scale(0.99);
+      transition: opacity 0.36s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.36s;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+      z-index: 2;
+    }
+
+    .slide-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .slide.active .stagger {
+      animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .slide.active .stagger:nth-child(1) { animation-delay: 0.04s; }
+    .slide.active .stagger:nth-child(2) { animation-delay: 0.10s; }
+    .slide.active .stagger:nth-child(3) { animation-delay: 0.16s; }
+    .slide.active .stagger:nth-child(4) { animation-delay: 0.22s; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Slide Headings & Action Bar */
+    .slide-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .slide-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--brand-teal);
+      margin-bottom: 4px;
+    }
+
+    .slide-h1 {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.35;
+    }
+
+    .slide-lead {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      max-width: 820px;
+    }
+
+    /* Copy Agent Prompt Button */
+    .copy-prompt-btn {
+      background: linear-gradient(135deg, #0d9488, #0284c7);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 6px 20px rgba(13, 148, 136, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .copy-prompt-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+      box-shadow: 0 10px 26px rgba(13, 148, 136, 0.38);
+    }
+
+    .copy-prompt-btn:active {
+      transform: translateY(0);
+    }
+
+    .copy-prompt-btn.secondary-accent {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      box-shadow: 0 6px 20px rgba(59, 130, 246, 0.28);
+    }
+
+    /* Grid Layouts */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .hero-dashboard-grid {
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    /* Cards & Dual-Layer Finding Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 18px;
+    }
+
+    .finding-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .finding-card.sev-crit { border-right: 4px solid var(--crit-accent); }
+    .finding-card.sev-warn { border-right: 4px solid var(--warn-accent); }
+    .finding-card.sev-clean { border-right: 4px solid var(--clean-accent); }
+    .finding-card.sev-good { border-right: 4px solid var(--good-accent); }
+
+    .finding-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .finding-title {
+      font-size: 1.03rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .badges-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .id-badge {
+      direction: ltr;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .sev-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 999px;
+    }
+    .sev-badge.crit { background: var(--crit-bg); color: var(--crit-text); border: 1px solid var(--crit-border); }
+    .sev-badge.warn { background: var(--warn-bg); color: var(--warn-text); border: 1px solid var(--warn-border); }
+    .sev-badge.clean { background: var(--clean-bg); color: var(--clean-text); border: 1px solid var(--clean-border); }
+    .sev-badge.good { background: var(--good-bg); color: var(--good-text); border: 1px solid var(--good-border); }
+
+    .layer-box {
+      background: rgba(7, 11, 20, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 11px;
+      padding: 9px 12px;
+      font-size: 0.87rem;
+    }
+
+    .layer-label {
+      font-weight: 800;
+      font-size: 0.8rem;
+      margin-bottom: 3px;
+      display: block;
+    }
+    .layer-label.simple { color: #38bdf8; }
+    .layer-label.proof { color: #fbbf24; }
+    .layer-label.fix { color: #34d399; }
+
+    .code-ltr {
+      direction: ltr;
+      unicode-bidi: embed;
+      display: inline-block;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 0.78rem;
+      background: rgba(15, 23, 42, 0.92);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 6px;
+      padding: 1px 7px;
+      margin: 1px 2px;
+    }
+
+    .code-block-ltr {
+      direction: ltr;
+      text-align: left;
+      font-family: 'JetBrains Mono', Consolas, monospace;
+      font-size: 0.78rem;
+      background: #090e1a;
+      color: #cbd5e1;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 8px 11px;
+      margin-top: 5px;
+      overflow-x: auto;
+    }
+
+    /* Slide 1 SVG Gauge & Bars */
+    .gauge-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 12px;
+    }
+
+    .axis-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .axis-label-line {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .axis-bar-bg {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .axis-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+    }
+
+    /* Feature Matrix Table / Cards */
+    .feature-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.87rem;
+    }
+
+    .feature-table th, .feature-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: right;
+      vertical-align: top;
+    }
+
+    .feature-table th {
+      color: var(--text-muted);
+      font-weight: 700;
+      font-size: 0.8rem;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    /* Architecture Flow Nodes */
+    .arch-flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      position: relative;
+    }
+
+    .arch-stage {
+      background: linear-gradient(180deg, var(--bg-card-alt), var(--bg-card));
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .arch-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--brand-teal);
+      color: #042f2e;
+      font-weight: 800;
+      font-size: 0.86rem;
+    }
+
+    /* Visual Theme Viewport Simulation on Slide 9 */
+    .phone-viewport-demo {
+      background: #090e1a;
+      border: 2px solid var(--warn-border);
+      border-radius: 16px;
+      padding: 14px;
+      overflow: hidden;
+    }
+
+    .demo-themes-strip {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    .demo-swatch {
+      min-width: 140px;
+      padding: 10px;
+      border-radius: 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-card);
+    }
+
+    .demo-swatch.hidden-offscreen {
+      opacity: 0.42;
+      border: 1px dashed var(--warn-accent);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    /* Footer Navigation */
+    .deck-footer {
+      position: fixed;
+      bottom: 0;
+      right: 0;
+      left: 0;
+      height: 68px;
+      padding: 0 28px;
+      background: rgba(7, 11, 20, 0.9);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 90;
+    }
+
+    .nav-btn {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 9px 20px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--brand-teal);
+      color: #042f2e;
+      border-color: var(--brand-teal);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .kbd-hint {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    /* Slide Drawer */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.25s ease;
+      z-index: 120;
+    }
+    .drawer-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .slide-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 340px;
+      max-width: 86vw;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border-strong);
+      padding: 20px;
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 130;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slide-drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-item {
+      width: 100%;
+      text-align: right;
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .drawer-item:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .drawer-item.current {
+      background: rgba(20, 184, 166, 0.16);
+      border-color: var(--brand-teal);
+      color: #5eead4;
+      font-weight: 800;
+    }
+
+    /* Toast Notification */
+    .copy-toast {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #065f46;
+      color: #ecfdf5;
+      border: 1px solid #34d399;
+      padding: 10px 20px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 200;
+    }
+
+    .copy-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 960px) {
+      .hero-dashboard-grid, .grid-2, .grid-3, .arch-flow {
+        grid-template-columns: 1fr;
+      }
+      .slide {
+        padding: 18px 16px 28px;
+      }
+      .deck-subtitle, .kbd-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Progress Bar -->
+  <div class="top-progress-track">
+    <div class="top-progress-fill" id="progressFill"></div>
+  </div>
+
+  <!-- Header -->
+  <header class="deck-header">
+    <div class="brand-cluster">
+      <button class="drawer-btn" id="openDrawerBtn" type="button">☰ فهرس الشرائح</button>
+      <div>
+        <span class="deck-title">مصروفي الذكي (Masroofi AI)</span>
+        <span class="deck-subtitle">تقرير الفحص المعماري والجنائي الشامل</span>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="readonly-pill">🔒 فحص آمن (قراءة فقط 100%)</span>
+      <span class="slide-counter" id="slideCounter">1 / 12</span>
+    </div>
+  </header>
+
+  <!-- Slide Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="slide-drawer" id="slideDrawer" aria-label="قائمة الشرائح">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <strong style="font-size:1rem;">انتقال سريع للشرائح</strong>
+      <button class="drawer-btn" id="closeDrawerBtn" type="button">✕ إغلاق</button>
+    </div>
+    <div id="drawerList" style="display:flex;flex-direction:column;gap:6px;"></div>
+  </aside>
+
+  <!-- Slides Container -->
+  <main class="slides-viewport" id="slidesViewport">
+
+    <!-- ==================== SLIDE 1: EXECUTIVE HEALTH DASHBOARD ==================== -->
+    <section class="slide active" data-title="1. لوحة صحة المشروع والملخص التنفيذي">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">⚡ الملخص التنفيذي لصاحب المشروع</span>
+            <h1 class="slide-h1">لوحة صحة تطبيق «مصروفي الذكي — Masroofi AI»</h1>
+            <p class="slide-lead">
+              تطبيق أندرويد أصلي (Native Android) مبني بـ <code class="code-ltr">Kotlin + Jetpack Compose + Room SQLite v3</code> لتتبع المصروفات والدخل محلياً وبالصوت والذكاء الاصطناعي باللهجة المصرية. تم فحص <strong>جميع ملفات المشروع سطراً بسطر</strong> دون لمس أي كود.
+            </p>
+          </div>
+        </div>
+
+        <div class="hero-dashboard-grid stagger">
+          <!-- SVG Health Gauge -->
+          <div class="card gauge-card">
+            <svg width="190" height="190" viewBox="0 0 180 180" aria-label="مؤشر صحة المشروع 86 من 100">
+              <defs>
+                <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#38bdf8" />
+                  <stop offset="50%" stop-color="#14b8a6" />
+                  <stop offset="100%" stop-color="#10b981" />
+                </linearGradient>
+              </defs>
+              <circle cx="90" cy="90" r="72" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14" />
+              <circle cx="90" cy="90" r="72" fill="none" stroke="url(#gaugeGrad)" stroke-width="14"
+                      stroke-linecap="round" stroke-dasharray="452.39" stroke-dashoffset="63.33"
+                      transform="rotate(-90 90 90)" />
+              <text x="90" y="86" text-anchor="middle" fill="#f8fafc" font-size="38" font-weight="800" font-family="Cairo">86</text>
+              <text x="90" y="112" text-anchor="middle" fill="#94a3b8" font-size="13" font-weight="700" font-family="Cairo">من 100 (قوي جداً)</text>
+            </svg>
+
+            <div class="axis-row">
+              <div class="axis-label-line"><span>المعمارية وتدفق البيانات</span><span style="color:#34d399;">90%</span></div>
+              <div class="axis-bar-bg"><div class="axis-bar-fill" style="width:90%;background:#10b981;"></div></div>
+            </div>
+            <div class="axis-row">
+              <div class="axis-label-line"><span>الأمان وحماية المفاتيح</span><span style="color:#34d399;">88%</span></div>
+              <div class="axis-bar-bg"><div class="axis-bar-fill" style="width:88%;background:#14b8a6;"></div></div>
+            </div>
+            <div class="axis-row">
+              <div class="axis-label-line"><span>الأداء وسرعة الاستجابة</span><span style="color:#38bdf8;">86%</span></div>
+              <div class="axis-bar-bg"><div class="axis-bar-fill" style="width:86%;background:#38bdf8;"></div></div>
+            </div>
+            <div class="axis-row">
+              <div class="axis-label-line"><span>خلوّه من الأخطاء الحدية</span><span style="color:#fbbf24;">84%</span></div>
+              <div class="axis-bar-bg"><div class="axis-bar-fill" style="width:84%;background:#f59e0b;"></div></div>
+            </div>
+            <div class="axis-row">
+              <div class="axis-label-line"><span>نظافة الكود من البقايا</span><span style="color:#fbbf24;">80%</span></div>
+              <div class="axis-bar-bg"><div class="axis-bar-fill" style="width:80%;background:#f59e0b;"></div></div>
+            </div>
+          </div>
+
+          <!-- Top Strengths & Urgent Priorities -->
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="finding-card sev-good">
+              <div class="finding-header">
+                <span class="finding-title">✅ أبرز 3 نقاط قوة حقيقية في مشروعك الآن</span>
+                <span class="sev-badge good">أساس هندسي متين</span>
+              </div>
+              <ul style="padding-right:18px;font-size:0.89rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px;">
+                <li><strong>دقة محاسبية بالقروش بدون أخطاء تقريب:</strong> كل المبالغ مخزنة كأعداد صحيحة (<code class="code-ltr">amountMinorUnits: Long</code>) مع حفظ آمن بـ <code class="code-ltr">@Upsert</code> ومعاملات ذرية <code class="code-ltr">@Transaction</code> تمنع ضياع التصنيفات أو تكرار الدفعات.</li>
+                <li><strong>يعمل 100% بدون إنترنت + ذكاء اصطناعي مزدوج:</strong> محلل محلي يفهم العامية المصرية والأعداد المركبة («ألف وخمسمية»، «امبارح») ورسائل البنوك، مع ربط اختياري مشفر بـ <code class="code-ltr">Gemini</code> و <code class="code-ltr">OpenRouter</code>.</li>
+                <li><strong>مختبر آلياً وعلى هاتفك الفعلي:</strong> يضم <code class="code-ltr">22/22</code> اختبار <code class="code-ltr">Unit + Robolectric</code> ناجحاً وترقية قاعدة بيانات حية <code class="code-ltr">MIGRATION_2_3</code>.</li>
+              </ul>
+            </div>
+
+            <div class="finding-card sev-crit">
+              <div class="finding-header">
+                <span class="finding-title">🚨 أهم 3 أولويات اكتشفها الفحص (بما فيها سؤالك عن السمات الخمس!)</span>
+                <span class="sev-badge crit">أولويات سريعة وعالية الأثر</span>
+              </div>
+              <ul style="padding-right:18px;font-size:0.89rem;color:var(--text-secondary);display:flex;flex-direction:column;gap:6px;">
+                <li><strong>لغز السمات الثلاث المختفية (<code class="code-ltr">UX-01</code>):</strong> السمات الخمس <strong>موجودة فعلياً في الكود</strong> (<code class="code-ltr">Theme.kt:L88-362</code>)، لكن شريط العرض الأفقي <code class="code-ltr">LazyRow</code> في <code class="code-ltr">SettingsAndCategoriesScreen.kt:L314</code> يعرض كرتين بحجم <code class="code-ltr">152.dp</code> يملآن عرض الشاشة بالمللي بدون أي طرف ظاهر للكرت الثالث، فتبدو وكأنها سمتان فقط ما لم تسحب بإصبعك أفقياً!</li>
+                <li><strong>دمج النسخة الاحتياطية يمسح الرصيد الافتتاحي (<code class="code-ltr">BUG-01</code>):</strong> اختيار «دمج آمن» (<code class="code-ltr">MERGE_BY_ID</code>) يستبدل رصيدك الافتتاحي الحالي وعملتك بإعدادات الملف القديم (<code class="code-ltr">FinanceRepository.kt:L499</code>).</li>
+                <li><strong>حجم مكتبة الأيقونات وتزامن النسخ السحابي (<code class="code-ltr">PERF-01</code> & <code class="code-ltr">SEC-01</code>):</strong> مكتبة <code class="code-ltr">material-icons-extended</code> تضخم البناء لأجل ~20 أيقونة فقط، وملف <code class="code-ltr">DataStore</code> غير مستثنى من النسخ السحابي التلقائي عكس قاعدة البيانات.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 2: HOW IT WORKS BEHIND THE SCENES ==================== -->
+    <section class="slide" data-title="2. كيف يعمل تطبيقك خلف الكواليس؟">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🗺️ الخريطة المعمارية المبسطة</span>
+            <h1 class="slide-h1">كيف تتحرك بياناتك داخل «مصروفي الذكي» من اللمسة حتى الحفظ؟</h1>
+            <p class="slide-lead">
+              التطبيق مصمم بمعمارية <strong>محلية أولاً (Local-First MVVM)</strong>؛ أي أن أموالك وسجلاتك تعيش داخل هاتفك، ولا يخرج للإنترنت إلا النص الذي تكتبه في شاشة الذكاء الاصطناعي إذا أضفت مفتاح <code class="code-ltr">API</code> بنفسك.
+            </p>
+          </div>
+        </div>
+
+        <!-- Visual SVG Flow Banner -->
+        <div class="card stagger" style="padding:16px 20px;">
+          <svg viewBox="0 0 1060 150" width="100%" height="auto" aria-label="مخطط تدفق البيانات">
+            <defs>
+              <marker id="arrowRtl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                <path d="M 10 0 L 0 5 L 10 10 z" fill="#14b8a6" />
+              </marker>
+            </defs>
+            <!-- Box 1 (Rightmost in RTL) -->
+            <rect x="815" y="20" width="225" height="110" rx="16" fill="#13233f" stroke="#38bdf8" stroke-width="2"/>
+            <text x="927" y="54" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="800" font-family="Cairo">1. شاشات الواجهة (UI)</text>
+            <text x="927" y="80" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="Cairo">الرئيسية • المعاملات • التقارير</text>
+            <text x="927" y="103" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">MasroofiApp + 5 Screens</text>
+
+            <!-- Arrow 1 -> 2 -->
+            <line x1="812" y1="75" x2="762" y2="75" stroke="#14b8a6" stroke-width="2.5" marker-end="url(#arrowRtl)" />
+
+            <!-- Box 2 -->
+            <rect x="545" y="20" width="212" height="110" rx="16" fill="#13233f" stroke="#14b8a6" stroke-width="2"/>
+            <text x="651" y="54" text-anchor="middle" fill="#5eead4" font-size="15" font-weight="800" font-family="Cairo">2. مدير الحالة والحسابات</text>
+            <text x="651" y="80" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="Cairo">حساب الأرصدة والميزانيات فوراً</text>
+            <text x="651" y="103" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">ViewModel + Calculator</text>
+
+            <!-- Arrow 2 -> 3 -->
+            <line x1="542" y1="75" x2="492" y2="75" stroke="#14b8a6" stroke-width="2.5" marker-end="url(#arrowRtl)" />
+
+            <!-- Box 3 -->
+            <rect x="275" y="20" width="212" height="110" rx="16" fill="#13233f" stroke="#10b981" stroke-width="2"/>
+            <text x="381" y="54" text-anchor="middle" fill="#6ee7b7" font-size="15" font-weight="800" font-family="Cairo">3. منسق البيانات والتخزين</text>
+            <text x="381" y="80" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="Cairo">قاعدة البيانات + خزنة التشفير</text>
+            <text x="381" y="103" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">Room v3 + Keystore + DataStore</text>
+
+            <!-- Arrow 3 -> 4 -->
+            <line x1="272" y1="75" x2="222" y2="75" stroke="#14b8a6" stroke-width="2.5" marker-end="url(#arrowRtl)" />
+
+            <!-- Box 4 (Leftmost) -->
+            <rect x="18" y="20" width="200" height="110" rx="16" fill="#1e1b4b" stroke="#a855f7" stroke-width="2"/>
+            <text x="118" y="54" text-anchor="middle" fill="#d8b4fe" font-size="15" font-weight="800" font-family="Cairo">4. محرك الفهم الذكي</text>
+            <text x="118" y="80" text-anchor="middle" fill="#cbd5e1" font-size="12" font-family="Cairo">محلل مصري محلي أو سحابي</text>
+            <text x="118" y="103" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">LocalParser / Gemini API</text>
+          </svg>
+        </div>
+
+        <div class="arch-flow stagger">
+          <div class="arch-stage">
+            <span class="arch-step-num">1</span>
+            <strong>نقطة الدخول والواجهة</strong>
+            <p style="font-size:0.84rem;color:var(--text-secondary);">
+              يبدأ التطبيق من <code class="code-ltr">MainActivity.kt:L11</code> الذي يشغّل <code class="code-ltr">MasroofiApp.kt:L116</code> لتطبيق الاتجاه العربي <code class="code-ltr">RTL</code> والسمة المختارة والتنقل بين 4 تبويبات + زر <code class="code-ltr">ذكي ✨</code> الأوسط.
+            </p>
+          </div>
+          <div class="arch-stage">
+            <span class="arch-step-num">2</span>
+            <strong>العقل المدبر (StateFlow)</strong>
+            <p style="font-size:0.84rem;color:var(--text-secondary);">
+              يجمع <code class="code-ltr">MasroofiViewModel.kt:L216</code> تغييرات المعاملات والميزانيات في الخلفية (<code class="code-ltr">Dispatchers.Default</code>) ويحسب الصافي وتوقعات الصرف عبر <code class="code-ltr">FinancialCalculator.kt</code>.
+            </p>
+          </div>
+          <div class="arch-stage">
+            <span class="arch-step-num">3</span>
+            <strong>ثلاث طبقات تخزين آمنة</strong>
+            <p style="font-size:0.84rem;color:var(--text-secondary);">
+              1) <strong>Room SQLite:</strong> 4 جداول للمعاملات والتصنيفات والميزانيات والقواعد.<br/>
+              2) <strong>DataStore:</strong> للسمة والعملة والرصيد الافتتاحي.<br/>
+              3) <strong>Android Keystore:</strong> لتشفير مفاتيح الـ API بالعتاد.
+            </p>
+          </div>
+          <div class="arch-stage">
+            <span class="arch-step-num">4</span>
+            <strong>فلتر الأمان قبل الحفظ</strong>
+            <p style="font-size:0.84rem;color:var(--text-secondary);">
+              سواء جاء التحليل من <code class="code-ltr">Gemini/OpenRouter</code> أو المحلل المحلي، يمر إجبارياً عبر <code class="code-ltr">validateAndMapAiJsonResponse</code> لمنع اختراع مبالغ أو تصنيفات وهمية قبل موافقتك.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 3: FEATURE REALITY MAP ==================== -->
+    <section class="slide" data-title="3. خريطة المميزات: المكتمل vs الجزئي">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">📊 جرد الواقع الفعلي للمنتج</span>
+            <h1 class="slide-h1">خريطة المميزات: ما يعمل 100% مقابل ما يحتاج استكمالاً بسيطاً</h1>
+            <p class="slide-lead">
+              الخبر السار: <strong>لا توجد أي ميزة وهمية (Fake/Mock Data) في التطبيق!</strong> كل الأرقام والرسوم البيانية مربوطة فعلياً بقاعدة البيانات، مع 3 تفاصيل جزئية تحتاج تلميعاً.
+            </p>
+          </div>
+        </div>
+
+        <div class="card stagger" style="padding:8px 14px;overflow-x:auto;">
+          <table class="feature-table">
+            <thead>
+              <tr>
+                <th>الميزة في التطبيق</th>
+                <th>الحالة الفعلية</th>
+                <th>الدليل البرمجي في المشروع</th>
+                <th>ملاحظة الفحص الجنائي لصاحب المشروع</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>السمات الخمس (5 Color Themes) + ليلي/نهاري</strong></td>
+                <td><span class="sev-badge warn">مكتملة برمجياً • مخفية بصرياً</span></td>
+                <td><code class="code-ltr">Theme.kt:L88-362</code><br/><code class="code-ltr">AppPreferencesRepository.kt:L38-43</code></td>
+                <td>السمات الـ 5 (الزمرد، الياقوت، ذهب النيل، الأرجواني، AMOLED) مبرمجة بالكامل، لكن شريط التمرير الأفقي في الإعدادات يخفي الـ 3 الأخيرة بدون مؤشر سحب (<code class="code-ltr">UX-01</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>الإدخال الذكي بالعامية المصرية والصوت</strong></td>
+                <td><span class="sev-badge good">مكتمل وحقيقي 100%</span></td>
+                <td><code class="code-ltr">EgyptianArabicLocalParser.kt:L225-642</code><br/><code class="code-ltr">MasroofiSpeechHelper.kt:L50-138</code></td>
+                <td>يفصل عدة معاملات في جملة واحدة، يفهم «ألف ونص» و«امبارح»، ويلتقط رسائل البنوك ولصق الحافظة بدون إنترنت.</td>
+              </tr>
+              <tr>
+                <td><strong>نظام المحافظ المتعددة (كاش / انستاباي / محفظة / بطاقة)</strong></td>
+                <td><span class="sev-badge warn">مكتمل محلياً • ناقص في AI السحابي و CSV</span></td>
+                <td><code class="code-ltr">Entities.kt:L31-47</code><br/><code class="code-ltr">AiProviderClients.kt:L213-261</code></td>
+                <td>يعمل في الإدخال اليدوي والمحلل المحلي والفلترة، لكن ينقصه إرسال حقل <code class="code-ltr">walletId</code> لنموذج Gemini السحابي (<code class="code-ltr">BUG-02</code>) وإضافته لملف Excel CSV (<code class="code-ltr">BUG-04</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>الرصيد الصافي وإخفاء الأرقام للخصوصية (👁️)</strong></td>
+                <td><span class="sev-badge good">مكتمل 95%</span></td>
+                <td><code class="code-ltr">HomeScreen.kt:L245-319</code><br/><code class="code-ltr">MoneyUtils.kt:L106-114</code></td>
+                <td>يخفي الأرصدة والمعاملات بـ <code class="code-ltr">•••• ج.م</code>، ويتبقى فقط إخفاؤه داخل تلميح الرسم اليومي (<code class="code-ltr">CommonComponents.kt:L498</code>) وشاشة التطبيقات المفتوحة (<code class="code-ltr">SEC-02</code>).</td>
+              </tr>
+              <tr>
+                <td><strong>الميزانية الشهرية وتوقع الحد اليومي الآمن</strong></td>
+                <td><span class="sev-badge good">مكتمل وحقيقي 100%</span></td>
+                <td><code class="code-ltr">FinancialCalculator.kt:L251-287</code><br/><code class="code-ltr">HomeScreen.kt:L626-659</code></td>
+                <td>يحسب معدل الحرق اليومي والحد اليومي المتبقي تلقائياً للشهر الحالي وينبّه عند تجاوز 80% أو 100%.</td>
+              </tr>
+              <tr>
+                <td><strong>النسخ الاحتياطي (JSON) وتصدير Excel (CSV)</strong></td>
+                <td><span class="sev-badge warn">يعمل مع ملاحظة في وضع «الدمج»</span></td>
+                <td><code class="code-ltr">BackupExportManager.kt:L50-506</code><br/><code class="code-ltr">FinanceRepository.kt:L476-509</code></td>
+                <td>النسخ والاستبدال الكامل وحماية معادلات Excel تعمل بامتياز؛ يلزم فقط منع وضع «الدمج» من الكتابة فوق رصيدك الافتتاحي الحالي (<code class="code-ltr">BUG-01</code>).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 4: DEAD CODE & UNUSED RESOURCES ==================== -->
+    <section class="slide" data-title="4. الكود الميت والمكتبات المهجورة (Dead Code)">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🧹 فحص الكود الميت (Dead Code Scan)</span>
+            <h1 class="slide-h1">ملفات وموارد ودوال مهجورة لا يلمسها التطبيق أبداً</h1>
+            <p class="slide-lead">
+              الكود نظيف من الملفات الضخمة الميتة، لكن الفحص الجنائي رصد <strong>18 مورداً في XML، دالتين يتيمتين، وصلاحية وإعدادات بناء غير مستخدمة</strong> بقيت من مراحل التأسيس الأولى.
+            </p>
+          </div>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="dead">📋 انسخ أمر الإصلاح الآمن للـ Agent</button>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- DEAD-01 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">16 نصاً و 2 لون في ملفات XML بلا أي استدعاء</span>
+              <div class="badges-group"><span class="id-badge">DEAD-01</span><span class="sev-badge clean">تنظيف آمن</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              تشبه لافتات قديمة مخزنة في درج المكتب منذ بداية المشروع بينما واجهة التطبيق تكتب نصوصها العربية مباشرة داخل شاشات <code class="code-ltr">Compose</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">app/src/main/res/values/strings.xml:L3-18</code> و <code class="code-ltr">colors.xml:L3-4</code> — لا يوجد أي استدعاء <code class="code-ltr">stringResource(...)</code> أو <code class="code-ltr">@color/emerald_primary</code> في كامل المشروع (فقط <code class="code-ltr">app_name</code> مستخدم في <code class="code-ltr">AndroidManifest.xml:L23</code>).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              حذف الأسطر غير المستخدمة مع الإبقاء على <code class="code-ltr">app_name</code>. <strong>آمن 100% فوراً دون أي تغيير في سلوك التطبيق.</strong>
+            </div>
+          </div>
+
+          <!-- DEAD-02 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">دالة مسح الرصيد الافتتاحي اليتيمة</span>
+              <div class="badges-group"><span class="id-badge">DEAD-02</span><span class="sev-badge clean">تنظيف آمن</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              زر داخلي كُتب في طبقة الإعدادات لمسح الرصيد الافتتاحي، لكن لم يتم توصيله بأي شاشة لأن المستخدم يعدّل الرصيد مباشرة إلى صفر عند الحاجة.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">AppPreferencesRepository.kt:L163-168</code> — الدالة <code class="code-ltr">suspend fun clearOpeningBalance()</code> غير مستدعاة في أي ملف داخل <code class="code-ltr">app/src/</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              إزالة الدالة اليتيمة لتقليل التشويش مستقبلاً. <strong>آمن 100% فوراً.</strong>
+            </div>
+          </div>
+
+          <!-- DEAD-03 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">قائمة ألوان قديمة ودالة فحص مفتاح مكررة</span>
+              <div class="badges-group"><span class="id-badge">DEAD-03</span><span class="sev-badge clean">تنظيف آمن</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              بعد ترقية منتقي ألوان التصنيفات ليدعم أسماء عربية للألوان لذوي الإعاقة البصرية، بقيت القائمة الرقمية القديمة بدون حذف.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">CommonComponents.kt:L135</code> (<code class="code-ltr">availableColors: List&lt;Long&gt;</code>) + <code class="code-ltr">SecureKeyStorage.kt:L86</code> (<code class="code-ltr">fun hasApiKey(...)</code> غير مستخدمة لأن <code class="code-ltr">MasroofiViewModel.kt:L206</code> يفحص النص مباشرة).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              حذف المتغير والدالة غير المستخدمين. <strong>آمن 100% فوراً.</strong>
+            </div>
+          </div>
+
+          <!-- DEAD-04 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">صلاحية شبكة وإعدادات معاينة غير مستخدمة</span>
+              <div class="badges-group"><span class="id-badge">DEAD-04</span><span class="sev-badge clean">تنظيف آمن</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              التطبيق يطلب صلاحية قراءة حالة الشبكة في ملف التعريف دون أن يستخدمها، ويحمل مكتبة معاينة التصميم <code class="code-ltr">@Preview</code> دون وجود أي دالة معاينة واحدة.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">AndroidManifest.xml:L6</code> (<code class="code-ltr">ACCESS_NETWORK_STATE</code>)، <code class="code-ltr">gradle/libs.versions.toml:L15</code> (<code class="code-ltr">roomKtx</code> غير مربوط)، و <code class="code-ltr">app/build.gradle.kts:L89,L118</code> (<code class="code-ltr">ui-tooling-preview</code>).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              إزالة الصلاحية غير المستغلة وتنظيف ملف الحزم. <strong>آمن 100% مع اختبار تجميع سريع.</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 5: LEFTOVER VIBE-CODING ARTIFACTS ==================== -->
+    <section class="slide" data-title="5. بقايا العمليات والبرومبتات السابقة">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🧬 آثار الـ Vibe Coding السابقة</span>
+            <h1 class="slide-h1">بقايا منصات التوليد والملفات التمهيدية المنسية في جذر المشروع</h1>
+            <p class="slide-lead">
+              عند بناء المشروع عبر جولات ذكاء اصطناعي متعاقبة (AI Studio ثم بيئة التطوير المحلية)، بقيت ملفات إعداد قديمة تتعارض نظرياً مع طريقة عمل التطبيق الحالية.
+            </p>
+          </div>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="leftover">📋 انسخ أمر الإصلاح الآمن للـ Agent</button>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- LEFT-01 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">مخلفات منصة AI Studio السحابية القديمة</span>
+              <div class="badges-group"><span class="id-badge">LEFT-01</span><span class="sev-badge clean">ترتيب وتنظيف</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              مجلدات مسودات قديمة وملف <code class="code-ltr">.env.example</code> يقول إن مفتاح Gemini يُحقن وقت البناء، بينما تطبيقك الفعلي يشفر المفتاح داخل شاشة الإعدادات على الهاتف!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">.aistudio/artifacts/.../implementation_plan.md</code>، <code class="code-ltr">metadata.json:L1-6</code>، <code class="code-ltr">.env.example:L1-7</code>، والسطر <code class="code-ltr">gradle.properties:L28</code> (<code class="code-ltr">googleServices.missing.passthrough=true</code> بعد حذف Firebase).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              حذف هذه المخلفات الأربعة حتى لا تضلل أي مطور أو وكيل ذكي لاحقاً. <strong>آمن 100%.</strong>
+            </div>
+          </div>
+
+          <!-- LEFT-02 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">أسماء القالب الافتراضي (MyApplication / com.example)</span>
+              <div class="badges-group"><span class="id-badge">LEFT-02</span><span class="sev-badge clean">هوية المشروع</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              معرّف التطبيق على الهاتف هو <code class="code-ltr">com.aistudio.masroofiai.egxfin</code>، لكن اسم الثيم في XML ما زال <code class="code-ltr">Theme.MyApplication</code> واختبار الجهاز ما زال القالب الافتراضي الفارغ.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">app/src/main/res/values/themes.xml:L4</code>، <code class="code-ltr">AndroidManifest.xml:L26,L32</code>، و <code class="code-ltr">ExampleInstrumentedTest.kt:L15-21</code>. (ملاحظة: نبقي <code class="code-ltr">namespace = "com.example"</code> مستقراً حتى لا يتغير مسار مخططات Room).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تحديث اسم الثيم إلى <code class="code-ltr">Theme.MasroofiAI</code> واستبدال الاختبار الفارغ باختبار حقيقي. <strong>آمن جداً.</strong>
+            </div>
+          </div>
+
+          <!-- LEFT-03 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">شرط برمجي مكرر بلا فائدة + تاريخ عربي غير مكتمل</span>
+              <div class="badges-group"><span class="id-badge">LEFT-03</span><span class="sev-badge warn">بقايا تعديل سابق</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              يوجد شرط <code class="code-ltr">else if</code> و <code class="code-ltr">else</code> يؤديان نفس النتيجة بالضبط في فلترة التقارير، ودالة اسمها «تاريخ عربي مقروء» لكنها ترجع أرقاماً إنجليزية <code class="code-ltr">2026-11-18</code> فقط.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">MasroofiViewModel.kt:L806-813</code> (الفرعان يعيدان <code class="code-ltr">normalizedTarget</code>)، و <code class="code-ltr">MoneyUtils.kt:L163-165</code> (<code class="code-ltr">formatArabicReadableDate</code> تعيد <code class="code-ltr">epochMillisToIsoDate</code>).
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تبسيط الشرط المكرر وتنسيق التاريخ ليظهر بالعربية الواضحة (مثل «18 نوفمبر 2026»). <strong>آمن مع تحديث سطر التاريخ في كارت المعاملة.</strong>
+            </div>
+          </div>
+
+          <!-- LEFT-04 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">نقص ملفات تشغيل Gradle Wrapper القياسية</span>
+              <div class="badges-group"><span class="id-badge">LEFT-04</span><span class="sev-badge clean">قابلية التشغيل</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              ملف إعداد أداة البناء موجود، لكن ملف التشغيل السريع <code class="code-ltr">gradlew.bat</code> غير موجود، مما يضطر أي جهاز جديد للبحث عن مسار Gradle يدوياً.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              يوجد <code class="code-ltr">gradle/wrapper/gradle-wrapper.properties</code> بدون <code class="code-ltr">gradlew</code> و <code class="code-ltr">gradlew.bat</code> و <code class="code-ltr">gradle-wrapper.jar</code> في جذر المشروع.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              توليد ملفات <code class="code-ltr">gradle wrapper</code> الرسمية بأمر واحد ليعمل البناء على أي جهاز فوراً. <strong>آمن 100%.</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 6: BUGS & EDGE CASES ==================== -->
+    <section class="slide" data-title="6. الأخطاء البرمجية والقنابل الموقوتة">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🐞 الفحص الجنائي للأخطاء والحالات الحدية</span>
+            <h1 class="slide-h1">4 أخطاء منطقية صامتة قد تفاجئك عند الاستخدام الفعلي الطويل</h1>
+            <p class="slide-lead">
+              الحسابات الأساسية سليمة ومحمية، لكن هذه الحالات الأربع تحدث عند دمج نسخة احتياطية قديمة، أو استخدام الذكاء الاصطناعي السحابي مع المحافظ، أو التصدير إلى Excel.
+            </p>
+          </div>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="bugs">📋 انسخ أمر الإصلاح الآمن للـ Agent</button>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- BUG-01 -->
+          <div class="finding-card sev-crit">
+            <div class="finding-header">
+              <span class="finding-title">خيار «دمج آمن» في النسخ الاحتياطي يمسح رصيدك الافتتاحي!</span>
+              <div class="badges-group"><span class="id-badge">BUG-01</span><span class="sev-badge crit">حرج — بيانات مالية</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              تخيّل أن رصيدك الافتتاحي الحالي 10,000 جنيه، ثم قمت بعمل «دمج آمن» لملف نسخة قديمة كان رصيدها الافتتاحي صفراً لإضافة معاملتين قديمتين؛ سيمسح التطبيق الـ 10,000 جنيه دون قصد!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">FinanceRepository.kt:L490-505</code> — بعد تنفيذ <code class="code-ltr">MERGE_BY_ID</code>، ينفذ السطر <code class="code-ltr">L499</code> دالة <code class="code-ltr">restoreBackupSettings(...)</code> بشكل إجباري تماماً كما لو كنت اخترت «استبدال الكل»!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تقييد استبدال الإعدادات والرصيد الافتتاحي بوضع <code class="code-ltr">REPLACE_ALL</code> فقط (أو إذا لم يكن للمستخدم رصيد افتتاحي مُعد مسبقاً). <strong>يُختبر باختبار آلي مخصص.</strong>
+            </div>
+          </div>
+
+          <!-- BUG-02 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">الذكاء السحابي (Gemini / OpenRouter) ينسى اسم المحفظة</span>
+              <div class="badges-group"><span class="id-badge">BUG-02</span><span class="sev-badge warn">مهم — دقة المحافظ</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              بدون مفتاح API يفهم المحلل المحلي جملة «قبضت مرتب انستاباي» ويسجلها في محفظة «انستاباي»، لكن إذا أضفت مفتاح Gemini يختصر النموذج الوصف إلى «مرتب» فقط فتتحول المحفظة خطأً إلى «كاش»!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">AiProviderClients.kt:L213-261,L362-386</code> لا يطلب حقل <code class="code-ltr">walletId</code> في مخطط JSON، ثم يحاول <code class="code-ltr">EgyptianArabicLocalParser.kt:L952</code> البحث عن المحفظة داخل الوصف المختصر <code class="code-ltr">"$description $notes"</code> بعد ضياع كلمة «انستاباي».
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              إضافة <code class="code-ltr">walletId</code> لمخطط وبرومبت الذكاء السحابي مع الاحتفاظ بالنص الأصلي كاحتياط. <strong>آمن ومباشر.</strong>
+            </div>
+          </div>
+
+          <!-- BUG-03 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">الإدخال اليدوي لا يتعلم عاداتك ولا يميز المحفظة في منع التكرار</span>
+              <div class="badges-group"><span class="id-badge">BUG-03</span><span class="sev-badge warn">متوسط — ذكاء التطبيق</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              التطبيق يتعلم تصنيفاتك المفضلة إذا استخدمت شاشة الذكاء الاصطناعي فقط، لكنه لا يتعلمها عندما تضيف معاملة يدوياً! كما أن حارس منع الضغط المزدوج لا يدخل اسم المحفظة في الحسبان.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">FinanceRepository.kt:L96</code> يبني البصمة بدون <code class="code-ltr">walletId</code>، والأسطر <code class="code-ltr">L110-149</code> لا تستدعي <code class="code-ltr">rememberCategoryCorrection(...)</code> عكس الحفظ الجماعي في <code class="code-ltr">L213</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تضمين <code class="code-ltr">walletId</code> في بصمة التكرار وتفعيل حفظ قاعدة التصنيف عند الإدخال اليدوي أيضاً. <strong>آمن جداً.</strong>
+            </div>
+          </div>
+
+          <!-- BUG-04 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">ملف Excel ينقصه عمود المحفظة + ثغرة صغيرة في إخفاء الأرصدة</span>
+              <div class="badges-group"><span class="id-badge">BUG-04</span><span class="sev-badge warn">متوسط — تصدير وخصوصية</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              عند تصدير معاملاتك لملف Excel لن تجد عموداً يخبرك هل دُفعت كاش أم انستاباي! وعند تفعيل زر «إخفاء الرصيد 👁️»، تظل الأرقام مكشوفة إذا ضغطت على أعمدة الرسم اليومي أو ميزانيات التصنيفات.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">BackupExportManager.kt:L471</code> يصدر 7 أعمدة فقط بدون <code class="code-ltr">Wallet</code> و <code class="code-ltr">RefundOffset</code>؛ و <code class="code-ltr">CommonComponents.kt:L498</code> + <code class="code-ltr">SettingsAndCategoriesScreen.kt:L684</code> لا يمرران <code class="code-ltr">masked = hideBalances</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              إضافة العمودين لملف CSV وتمرير <code class="code-ltr">hideBalances</code> للموضعين المتبقيين. <strong>آمن 100%.</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 7: SECURITY & PRIVACY AUDIT ==================== -->
+    <section class="slide" data-title="7. درع الأمان وحماية البيانات">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🛡️ تدقيق الأمان والخصوصية المالية</span>
+            <h1 class="slide-h1">درع حماية المفاتيح قوي جداً — مع 3 تحصينات إضافية للخصوصية الكاملة</h1>
+            <p class="slide-lead">
+              فحصنا التشفير، الشبكة، النسخ السحابي، ومعادلات CSV: لا يوجد أي مفتاح سري مكشوف في الكود، وتشفير <code class="code-ltr">AndroidKeyStore AES-GCM</code> مطبق بمعيار احترافي.
+            </p>
+          </div>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="security">📋 انسخ أمر الإصلاح الآمن للـ Agent</button>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- Verified Healthy Shield -->
+          <div class="finding-card sev-good">
+            <div class="finding-header">
+              <span class="finding-title">ما هو محمي ومؤمّن فعلياً اليوم (تم التحقق بالكود)</span>
+              <div class="badges-group"><span class="sev-badge good">سليم ومحصّن ✓</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 نتائج الفحص الإيجابية:</span>
+              1) مفاتيح <code class="code-ltr">Gemini/OpenRouter</code> مشفرة بشريحة الأمان <code class="code-ltr">AES-256-GCM</code> ولا تُكتب نصاً صريحاً أبداً (<code class="code-ltr">SecureKeyStorage.kt:L31-78</code>).<br/>
+              2) المفتاح يُرسل في الترويسة <code class="code-ltr">x-goog-api-key</code> وليس في الرابط، وبدون أي <code class="code-ltr">LoggingInterceptor</code>.<br/>
+              3) ملفات CSV محمية ضد حقن معادلات الاختراق (<code class="code-ltr">BackupExportManager.kt:L490-506</code>).
+            </div>
+          </div>
+
+          <!-- SEC-01 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">ملف الإعدادات والرصيد الافتتاحي غير مستثنى من النسخ السحابي</span>
+              <div class="badges-group"><span class="id-badge">SEC-01</span><span class="sev-badge warn">مهم — خصوصية وتزامن</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              التطبيق يمنع جوجل من رفع قاعدة بيانات معاملاتك للسحابة حفاظاً على خصوصيتك، لكنه نسي منع ملف <code class="code-ltr">DataStore</code> الذي يحتوي على «رصيدك الافتتاحي»! لو غيرت هاتفك سيعود الرصيد الافتتاحي بدون المعاملات فيختل الحساب.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">res/xml/backup_rules.xml:L4-7</code> و <code class="code-ltr">data_extraction_rules.xml:L5-13</code> يستثنيان <code class="code-ltr">masroofi_finance.db</code> و <code class="code-ltr">masroofi_secure_keys.xml</code> فقط، ويتركان <code class="code-ltr">datastore/masroofi_preferences.preferences_pb</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              إضافة سطر استثناء <code class="code-ltr">datastore/masroofi_preferences.preferences_pb</code> في ملفي XML. <strong>آمن 100%.</strong>
+            </div>
+          </div>
+
+          <!-- SEC-02 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">حماية شاشة التطبيق في مصغّرات التطبيقات الأخيرة (Recents)</span>
+              <div class="badges-group"><span class="id-badge">SEC-02</span><span class="sev-badge warn">متوسط — خصوصية الشاشة</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              عندما تفعّل وضع الخصوصية أو تتنقل بين التطبيقات المفتوحة على هاتفك، يلتقط نظام أندرويد صورة مصغرة لشاشة مصروفي قد تكشف أرقامك لمن ينظر بجانبك.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">MainActivity.kt:L11-22</code> لا يربط حالة <code class="code-ltr">hideBalances</code> بعَلَم الحماية <code class="code-ltr">WindowManager.LayoutParams.FLAG_SECURE</code> الخاص بتطبيقات البنوك.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تفعيل <code class="code-ltr">FLAG_SECURE</code> تلقائياً طالما وضع «إخفاء الرصيد» نشط. <strong>آمن وسلس جداً.</strong>
+            </div>
+          </div>
+
+          <!-- SEC-03 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">تحديد سقف النص عند الضغط على «لصق رسالة بنك»</span>
+              <div class="badges-group"><span class="id-badge">SEC-03</span><span class="sev-badge clean">تحصين وقائي</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              إذا كان المستخدم ناسخاً ملفاً نصياً ضخماً بالخطأ وضغط زر «لصق رسالة بنك»، سيوضع النص الضخم كاملاً في مربع الكتابة ويثقل الشاشة قبل الضغط على تحليل.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">AiEntrySheetScreen.kt:L332-336</code> يقرأ الحافظة بدون سقف طول، بينما فحص <code class="code-ltr">MAX_INPUT_CHARS = 4000</code> لا يتم إلا لاحقاً في <code class="code-ltr">AiProviderClients.kt:L35</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              قص النص الملصوق عند <code class="code-ltr">4000</code> حرف مع تنبيه لطيف. <strong>آمن 100%.</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 8: PERFORMANCE & COST EFFICIENCY ==================== -->
+    <section class="slide" data-title="8. السرعة والأداء وتوفير التكاليف">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🚀 هندسة الأداء وحجم التطبيق وتكلفة الـ API</span>
+            <h1 class="slide-h1">كيف نجعل التطبيق أخف حجماً وأسرع استجابة وأقل استهلاكاً لرصيد الذكاء الاصطناعي؟</h1>
+            <p class="slide-lead">
+              التطبيق سريع حالياً بفضل تشغيل الحسابات على <code class="code-ltr">Dispatchers.Default</code>، لكن هذه التحسينات الثلاثة ستقلص حجم البناء وتمنع تكرار استدعاءات الـ AI المدفوعة.
+            </p>
+          </div>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="perf">📋 انسخ أمر الإصلاح الآمن للـ Agent</button>
+        </div>
+
+        <div class="grid-3 stagger">
+          <!-- PERF-01 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">مكتبة أيقونات عملاقة من أجل ~20 أيقونة فقط</span>
+              <div class="badges-group"><span class="id-badge">PERF-01</span><span class="sev-badge warn">حجم التطبيق وسرعة البناء</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              كأنك تحمل قاموساً من 5,000 صفحة في حقيبتك لتقرأ منه 20 كلمة فقط! هذا يبطئ وقت البناء ويزيد حجم نسخة التطوير بشكل كبير.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">app/build.gradle.kts:L85</code> يضمّن <code class="code-ltr">androidx.compose.material:material-icons-extended</code> (~25 ميجابايت قبل الضغط) من أجل بضع أيقونات في <code class="code-ltr">CommonComponents.kt:L23-45</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              استبدال الأيقونات الإضافية بملفات <code class="code-ltr">Vector ImageVector</code> خفيفة وحذف المكتبة الضخمة.
+            </div>
+          </div>
+
+          <!-- PERF-02 -->
+          <div class="finding-card sev-warn">
+            <div class="finding-header">
+              <span class="finding-title">كتابة قواعد التصنيف فرادى خارج المعاملة الموحدة (N+1 Writes)</span>
+              <div class="badges-group"><span class="id-badge">PERF-02</span><span class="sev-badge warn">قاعدة البيانات</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              عند حفظ 6 معاملات دفعة واحدة، يفتح التطبيق قاعدة البيانات 6 مرات متتالية لحفظ الكلمات المتعلمة بدلاً من حفظها كلها في خطوة واحدة داخل نفس الصندوق الذري.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">FinanceRepository.kt:L211-221</code> يستدعي <code class="code-ltr">rememberCategoryCorrection</code> داخل حلقة <code class="code-ltr">for</code> قبل <code class="code-ltr">insertBatchWithIdempotency</code> رغم وجود <code class="code-ltr">upsertCategoryRules(List)</code> جاهزة في <code class="code-ltr">MasroofiDao.kt:L135</code>!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              جمع القواعد في قائمة وتمريرها داخل نفس <code class="code-ltr">@Transaction</code>. <strong>آمن ويسرّع الحفظ الجماعي.</strong>
+            </div>
+          </div>
+
+          <!-- PERF-03 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">إعادة تجميع تعبيرات البحث + غياب كاش «الملخص الذكي»</span>
+              <div class="badges-group"><span class="id-badge">PERF-03</span><span class="sev-badge clean">توفير CPU وتكلفة API</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              1) المحلل المحلي يعيد بناء قوالب البحث النصي (<code class="code-ltr">Regex</code>) مئات المرات في كل جملة.<br/>
+              2) في التقارير، لو طلبت «ملخص ذكي» ثم بدّلت التبويب وعدت لنفس الشهر، يطلب تلخيصاً جديداً من Gemini ويسحب من رصيد مفتاحك لنفس الأرقام!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من داخل مشروعك:</span>
+              <code class="code-ltr">EgyptianArabicLocalParser.kt:L319,L570,L672</code> تنشئ <code class="code-ltr">Regex(...)</code> في كل استدعاء؛ و <code class="code-ltr">MasroofiViewModel.kt:L795,L861</code> يمسح الملخص بدون ذاكرة مؤقتة <code class="code-ltr">smartSummaryCache</code>.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل ومدى الأمان:</span>
+              تجهيز الـ <code class="code-ltr">Regex</code> مرة واحدة عند التشغيل + تخزين الملخص الذكي في الذاكرة طالما الأرقام لم تتغير.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 9: UX & THE 5 THEMES MYSTERY ==================== -->
+    <section class="slide" data-title="9. تجربة المستخدم ولغز السمات الخمس">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🎨 إجابة سؤالك المباشر + تحسينات تجربة المنتج</span>
+            <h1 class="slide-h1">لماذا لم ترَ إلا سمتين فقط رغم وجود السمات الخمس في الكود؟</h1>
+            <p class="slide-lead">
+              سؤالك في محله 100%! فحصنا الكود ولقطة شاشة هاتفك معاً، وإليك السبب الهندسي الدقيق بالصورة التوضيحية وكيف نحلّه جذرياً.
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="copy-prompt-btn secondary-accent" type="button" data-prompt-key="themes_only">🎨 انسخ أمر إظهار السمات الـ 5 فوراً</button>
+            <button class="copy-prompt-btn" type="button" data-prompt-key="ux">📋 انسخ أمر تحسينات UX الكاملة</button>
+          </div>
+        </div>
+
+        <!-- Visual Explanation of UX-01 -->
+        <div class="finding-card sev-warn stagger">
+          <div class="finding-header">
+            <span class="finding-title">تفسير اختفاء (ذهب النيل • الأرجواني العصري • الأسود الفائق AMOLED) خلف حافة الكارت</span>
+            <div class="badges-group"><span class="id-badge">UX-01</span><span class="sev-badge warn">مهم جداً — قابلية الاكتشاف</span></div>
+          </div>
+
+          <div class="phone-viewport-demo">
+            <div style="font-size:0.8rem;color:var(--warn-text);margin-bottom:8px;font-weight:700;">
+              📱 محاكاة ما يحدث حالياً على شاشة هاتفك (<code class="code-ltr">SettingsAndCategoriesScreen.kt:L314-387</code>): الكرتان الأوليان بعرض <code class="code-ltr">152.dp + 152.dp</code> يملآن عرض الكارت بالضبط فلا يظهر أي طرف من الكارت الثالث! (جرّب السحب بإصبعك لليمين على هاتفك الآن وستراها تخرج!)
+            </div>
+            <div class="demo-themes-strip">
+              <div class="demo-swatch" style="border-color:#14b8a6;">🟢 1. الزمرد الكلاسيكي<br/><span style="color:#6ee7b7;font-size:0.73rem;">ظاهر على الشاشة ✓</span></div>
+              <div class="demo-swatch" style="border-color:#60a5fa;">🔵 2. الياقوت الملكي<br/><span style="color:#93c5fd;font-size:0.73rem;">ظاهر على الشاشة ✓</span></div>
+              <div class="demo-swatch hidden-offscreen">🟡 3. ذهب النيل<br/><span style="color:#fcd34d;font-size:0.73rem;">مخفي خارج الإطار (اسحب!)</span></div>
+              <div class="demo-swatch hidden-offscreen">🟣 4. الأرجواني العصري<br/><span style="color:#d8b4fe;font-size:0.73rem;">مخفي خارج الإطار (اسحب!)</span></div>
+              <div class="demo-swatch hidden-offscreen">⚫ 5. الأسود الفائق AMOLED<br/><span style="color:#cbd5e1;font-size:0.73rem;">مخفي خارج الإطار (اسحب!)</span></div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top:4px;">
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل من الكود الفعلي:</span>
+              موجودة بالكامل في <code class="code-ltr">AppPreferencesRepository.kt:L38-43</code> وفي <code class="code-ltr">Theme.kt:L195-362</code>، لكن <code class="code-ltr">LazyRow</code> في <code class="code-ltr">SettingsAndCategoriesScreen.kt:L314</code> يستخدم عرضاً ثابتاً <code class="code-ltr">.width(152.dp)</code> بدون مؤشر تمرير.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label fix">🛡️ الحل الجذري المقترح:</span>
+              استبدال الشريط الأفقي المخفي بشبكة مرئية <strong>(2 × 2 + كارت AMOLED عريض)</strong> تعرض <strong>جميع السمات الخمس معاً أمام عينيك</strong> بدون أي سحب مخفي!
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- UX-02 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">مفاتيح تشغيل الـ AI تحتاج ضغط «حفظ» بينما بقية الإعدادات تحفظ فوراً</span>
+              <div class="badges-group"><span class="id-badge">UX-02</span><span class="sev-badge clean">اتساق التجربة</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              في الإعدادات، تغيير السمة أو العملة يُحفظ بمجرد اللمس، لكن لو أغلقت مفتاح <code class="code-ltr">Switch</code> الخاص بالملخص الذكي وخرجت دون النزول للضغط على زر «حفظ الإعدادات»، يضيع تعديلك بصمت!
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل والحل:</span>
+              <code class="code-ltr">SettingsAndCategoriesScreen.kt:L771,L909,L940</code> — نجعل مفاتيح التبديل تحفظ فوراً في <code class="code-ltr">DataStore</code>، ونبقي زر الحفظ لمفتاح الـ API السري فقط.
+            </div>
+          </div>
+
+          <!-- UX-03 -->
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">تقسيم الملفات الضخمة (1,411 سطراً) لسهولة التطوير مستقبلاً</span>
+              <div class="badges-group"><span class="id-badge">UX-03</span><span class="sev-badge clean">قابلية الصيانة</span></div>
+            </div>
+            <div class="layer-box">
+              <span class="layer-label simple">💬 بالعربي البسيط:</span>
+              وضع كل أقسام الإعدادات والتصنيفات والنسخ الاحتياطي في ملف واحد ضخم يجعل أي تعديل مستقبلي بالذكاء الاصطناعي أبطأ وأكثر عرضة للخطأ.
+            </div>
+            <div class="layer-box">
+              <span class="layer-label proof">🔍 الدليل والحل:</span>
+              <code class="code-ltr">SettingsAndCategoriesScreen.kt</code> (<code class="code-ltr">1,411</code> سطراً) و <code class="code-ltr">CommonComponents.kt</code> (<code class="code-ltr">1,013</code> سطراً) — تقسيمها إلى ملفات فرعية مرتبة دون المساس بأي سلوك أو تصميم.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 10: PHASED SAFE ROADMAP (PHASES 1 & 2) ==================== -->
+    <section class="slide" data-title="10. خارطة التنفيذ الآمن (المرحلتان 1 و 2)">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🛣️ خارطة طريق التنفيذ الآمن بالدفعات (الجزء الأول)</span>
+            <h1 class="slide-h1">المرحلة 1 والمرحلة 2: التنظيف الصفري المخاطر ثم إغلاق الأخطاء الحرجة</h1>
+            <p class="slide-lead">
+              كل مرحلة مستقلة تماماً ومربوطة بأرقام المعرفات في ملف <code class="code-ltr">AI_PROJECT_BLUEPRINT.md</code>، بحيث يُختبر التطبيق بعد كل دفعة قبل الانتقال للتالية.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- Phase 1 -->
+          <div class="finding-card sev-clean" style="justify-content:space-between;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="finding-header">
+                <span class="finding-title">المرحلة 1: تنظيف آمن 100% للكود الميت بدون لمس المنطق</span>
+                <span class="sev-badge clean">خطورة: 0%</span>
+              </div>
+              <p style="font-size:0.88rem;color:var(--text-secondary);">
+                إزالة النصوص والألوان اليتيمة والصلاحيات والدوال غير المستدعاة إطلاقاً، دون تغيير سطر واحد في منطق الحسابات أو الشاشات.
+              </p>
+              <div class="layer-box">
+                <span class="layer-label proof">📌 العناصر المشمولة في هذه الدفعة:</span>
+                <code class="code-ltr">DEAD-01</code> نصوص وألوان XML غير المستخدمة<br/>
+                <code class="code-ltr">DEAD-02</code> دالة <code class="code-ltr">clearOpeningBalance</code> اليتيمة<br/>
+                <code class="code-ltr">DEAD-03</code> متغيرات الألوان القديمة ودالة <code class="code-ltr">hasApiKey</code><br/>
+                <code class="code-ltr">DEAD-04</code> صلاحية <code class="code-ltr">ACCESS_NETWORK_STATE</code> وحزم المعاينة غير المستعملة
+              </div>
+              <div class="layer-box">
+                <span class="layer-label fix">✅ شرط النجاح قبل الانتقال:</span>
+                نجاح <code class="code-ltr">:app:testDebugUnitTest</code> (<code class="code-ltr">22/22</code>) وبناء <code class="code-ltr">assembleDebug</code> بدون تحذيرات.
+              </div>
+            </div>
+            <button class="copy-prompt-btn" type="button" data-prompt-key="phase1" style="width:100%;justify-content:center;margin-top:8px;">
+              📋 انسخ أمر تنفيذ المرحلة 1 للـ Agent
+            </button>
+          </div>
+
+          <!-- Phase 2 -->
+          <div class="finding-card sev-crit" style="justify-content:space-between;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="finding-header">
+                <span class="finding-title">المرحلة 2: إغلاق الأخطاء الحرجة وتحصين الأمان والخصوصية</span>
+                <span class="sev-badge crit">الأعلى أولوية مالياً</span>
+              </div>
+              <p style="font-size:0.88rem;color:var(--text-secondary);">
+                حماية الرصيد الافتتاحي عند دمج النسخ الاحتياطية، دعم المحافظ في الذكاء السحابي و CSV، وإغلاق ثغرات الخصوصية والنسخ السحابي.
+              </p>
+              <div class="layer-box">
+                <span class="layer-label proof">📌 العناصر المشمولة في هذه الدفعة:</span>
+                <code class="code-ltr">BUG-01</code> حماية الرصيد الافتتاحي في وضع <code class="code-ltr">MERGE_BY_ID</code><br/>
+                <code class="code-ltr">BUG-02</code> استخراج <code class="code-ltr">walletId</code> في Gemini/OpenRouter<br/>
+                <code class="code-ltr">BUG-03</code> تعلم التصنيفات يدوياً + بصمة تكرار المحفظة<br/>
+                <code class="code-ltr">BUG-04</code> عمود المحفظة في CSV وإخفاء الرصيد بالرسم اليومي<br/>
+                <code class="code-ltr">SEC-01</code> + <code class="code-ltr">SEC-02</code> + <code class="code-ltr">SEC-03</code> استثناء DataStore، <code class="code-ltr">FLAG_SECURE</code>، وسقف الحافظة
+              </div>
+              <div class="layer-box">
+                <span class="layer-label fix">✅ شرط النجاح قبل الانتقال:</span>
+                إضافة اختبارات آلية جديدة لدمج النسخ الاحتياطي والمحافظ السحابية واجتياز كامل الحزمة بنجاح.
+              </div>
+            </div>
+            <button class="copy-prompt-btn" type="button" data-prompt-key="phase2" style="width:100%;justify-content:center;margin-top:8px;">
+              📋 انسخ أمر تنفيذ المرحلة 2 للـ Agent
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 11: PHASED SAFE ROADMAP (PHASES 3 & 4) ==================== -->
+    <section class="slide" data-title="11. خارطة التنفيذ الآمن (المرحلتان 3 و 4)">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🛣️ خارطة طريق التنفيذ الآمن بالدفعات (الجزء الثاني)</span>
+            <h1 class="slide-h1">المرحلة 3 والمرحلة 4: توحيد البقايا ثم إظهار السمات الخمس وتسريع الأداء</h1>
+            <p class="slide-lead">
+              بعد تأمين البيانات والتنظيف، نوحّد ملفات المشروع ونُظهر جميع السمات الخمس في شبكة مرئية أنيقة مع تقليص حجم التطبيق.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2 stagger">
+          <!-- Phase 3 -->
+          <div class="finding-card sev-clean" style="justify-content:space-between;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="finding-header">
+                <span class="finding-title">المرحلة 3: توحيد بقايا العمليات السابقة وإزالة التكرار</span>
+                <span class="sev-badge clean">تنظيم وهندسة</span>
+              </div>
+              <p style="font-size:0.88rem;color:var(--text-secondary);">
+                إزالة مخلفات AI Studio القديمة، توحيد مسمى الثيم، ترقية عرض التاريخ العربي، وتوليد <code class="code-ltr">Gradle Wrapper</code> القياسي.
+              </p>
+              <div class="layer-box">
+                <span class="layer-label proof">📌 العناصر المشمولة في هذه الدفعة:</span>
+                <code class="code-ltr">LEFT-01</code> حذف <code class="code-ltr">.aistudio/</code> و <code class="code-ltr">.env.example</code> و <code class="code-ltr">metadata.json</code><br/>
+                <code class="code-ltr">LEFT-02</code> تحديث <code class="code-ltr">Theme.MasroofiAI</code> واختبار الجهاز<br/>
+                <code class="code-ltr">LEFT-03</code> إزالة الشرط المكرر وتنسيق التاريخ العربي المقروء<br/>
+                <code class="code-ltr">LEFT-04</code> توليد <code class="code-ltr">gradlew</code> و <code class="code-ltr">gradlew.bat</code> لبناء قياسي مستقل
+              </div>
+              <div class="layer-box">
+                <span class="layer-label fix">✅ شرط النجاح قبل الانتقال:</span>
+                عمل <code class="code-ltr">.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug</code> مباشرة من جذر المشروع.
+              </div>
+            </div>
+            <button class="copy-prompt-btn" type="button" data-prompt-key="phase3" style="width:100%;justify-content:center;margin-top:8px;">
+              📋 انسخ أمر تنفيذ المرحلة 3 للـ Agent
+            </button>
+          </div>
+
+          <!-- Phase 4 -->
+          <div class="finding-card sev-good" style="justify-content:space-between;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div class="finding-header">
+                <span class="finding-title">المرحلة 4: إظهار السمات الخمس كاملة + تسريع الأداء وتخفيف الحجم</span>
+                <span class="sev-badge good">تلميع المنتج النهائي ✨</span>
+              </div>
+              <p style="font-size:0.88rem;color:var(--text-secondary);">
+                تحويل معرض السمات إلى شبكة مرئية تعرض الـ 5 سمات معاً على هاتفك فوراً، حفظ مفاتيح التبديل تلقائياً، وتخفيف حجم APK وتسريع المحلل.
+              </p>
+              <div class="layer-box">
+                <span class="layer-label proof">📌 العناصر المشمولة في هذه الدفعة:</span>
+                <code class="code-ltr">UX-01</code> شبكة مرئية للسمات الـ 5 بدون تمرير مخفي<br/>
+                <code class="code-ltr">UX-02</code> حفظ فوري لمفاتيح <code class="code-ltr">Switch</code> وتوضيح نطاق المحفظة<br/>
+                <code class="code-ltr">UX-03</code> تقسيم <code class="code-ltr">SettingsAndCategoriesScreen.kt</code> لملفات منظمة<br/>
+                <code class="code-ltr">PERF-01</code> + <code class="code-ltr">PERF-02</code> + <code class="code-ltr">PERF-03</code> حذف مكتبة الأيقونات الضخمة، دمج حفظ القواعد، وتخزين <code class="code-ltr">Regex</code> والملخص الذكي مؤقتاً
+              </div>
+              <div class="layer-box">
+                <span class="layer-label fix">✅ شرط النجاح النهائي:</span>
+                تثبيت النسخة على هاتفك المتصل والتحقق البصري من ظهور السمات الـ 5 معاً وانخفاض حجم الـ APK.
+              </div>
+            </div>
+            <button class="copy-prompt-btn" type="button" data-prompt-key="phase4" style="width:100%;justify-content:center;margin-top:8px;">
+              📋 انسخ أمر تنفيذ المرحلة 4 للـ Agent
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SLIDE 12: OWNER QUICK GUIDE ==================== -->
+    <section class="slide" data-title="12. كيف تبدأ التنفيذ الآن خطوة بخطوة؟">
+      <div class="slide-inner">
+        <div class="slide-top-row stagger">
+          <div>
+            <span class="slide-eyebrow">🎯 دليل المالك السريع (Vibe Coder Workflow)</span>
+            <h1 class="slide-h1">ملفان يحميان مشروعك من النسيان أو الكسر — جاهزان للانطلاق!</h1>
+            <p class="slide-lead">
+              في هذه الجولة التزمنا بقاعدة <strong>القراءة فقط 100%</strong>؛ لم يتم تعديل أي ملف كود في مشروعك، وأصبح لديك الآن المرجع الكامل للتحرك بثقة.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid-2 stagger">
+          <div class="finding-card sev-good">
+            <div class="finding-header">
+              <span class="finding-title">1️⃣ كيف ترى السمات الثلاث على هاتفك الآن قبل أي تعديل؟</span>
+              <span class="sev-badge good">جرّبها الآن على هاتفك</span>
+            </div>
+            <p style="font-size:0.9rem;color:var(--text-secondary);">
+              افتح تطبيق <strong>مصروفي الذكي</strong> على هاتفك ← اذهب إلى تبويب <strong>الإعدادات</strong> ← ضع إصبعك على كارت <strong>«الياقوت الملكي»</strong> واسحب الشريط لليمين (أو اليسار)؛ ستظهر لك فوراً:
+              <br/>• <strong>ذهب النيل</strong> • <strong>الأرجواني العصري</strong> • <strong>الأسود الفائق AMOLED</strong>!
+              <br/>وعند تنفيذ <code class="code-ltr">UX-01</code> سنجعل الخمسة كلها ظاهرة أمامك في شبكة أنيقة دون سحب.
+            </p>
+          </div>
+
+          <div class="finding-card sev-clean">
+            <div class="finding-header">
+              <span class="finding-title">2️⃣ كيف يعمل ملف <code class="code-ltr">AI_PROJECT_BLUEPRINT.md</code> لصالحك؟</span>
+              <span class="sev-badge clean">ذاكرة دائمة للـ Agent</span>
+            </div>
+            <p style="font-size:0.9rem;color:var(--text-secondary);">
+              وضعنا في جذر المشروع وثيقة <code class="code-ltr">AI_PROJECT_BLUEPRINT.md</code> وبها القوانين الهندسية الصارمة (مثل منع <code class="code-ltr">OnConflictStrategy.REPLACE</code> والحفاظ على توقيع البناء وهوية الرصيد) مع جدول مرقّم من <code class="code-ltr">DEAD-01</code> حتى <code class="code-ltr">PERF-03</code>. أي أمر تنسخه من هذا العرض يوجه الوكيل لقراءة الوثيقة أولاً قبل لمس أي سطر!
+            </p>
+          </div>
+        </div>
+
+        <div class="card stagger" style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;background:linear-gradient(135deg, rgba(13,148,136,0.16), rgba(37,99,235,0.16));border-color:rgba(20,184,166,0.4);">
+          <strong style="font-size:1.15rem;">هل تريد البدء بأمان بالترتيب الموصى به أو تنفيذ المراحل الأربع متتابعة مع التثبيت على هاتفك؟</strong>
+          <p style="font-size:0.9rem;color:var(--text-secondary);max-width:760px;">
+            اضغط الزر أدناه لنسخ أمر التنفيذ الشامل المتدرج (ينفذ المراحل 1 ← 2 ← 3 ← 4 بالترتيب مع التحقق الآلي بعد كل مرحلة وتثبيت النسخة النهائية على هاتفك)، أو اختر أي مرحلة منفردة من الشرائح السابقة.
+          </p>
+          <button class="copy-prompt-btn" type="button" data-prompt-key="all_phases" style="font-size:0.96rem;padding:12px 26px;">
+            🚀 انسخ أمر التنفيذ المتدرج الآمن للمراحل الأربع (مع التثبيت على الهاتف)
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer Navigation -->
+  <footer class="deck-footer">
+    <button class="nav-btn" id="prevBtn" type="button">→ الشريحة السابقة</button>
+    <span class="kbd-hint">استخدم الأسهم (← / →) أو المسافة أو السحب باللمس للتنقل</span>
+    <button class="nav-btn" id="nextBtn" type="button">الشريحة التالية ←</button>
+  </footer>
+
+  <!-- Copy Toast -->
+  <div class="copy-toast" id="copyToast" role="status" aria-live="polite">
+    ✅ تم النسخ بنجاح! الصق الأمر في المحادثة لبدء التنفيذ الآمن
+  </div>
+
+  <script>
+    (function () {
+      const PROMPTS = {
+        dead: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بجميع القواعد في قسم Canonical Project Rules و Fragile Zones.
+المطلوب: تنفيذ إصلاحات الكود الميت فقط (DEAD-01, DEAD-02, DEAD-03, DEAD-04) بدقة كما هي موثقة في الـ Blueprint دون المساس بأي منطق تشغيلي أو ميزات حالية.
+بعد الانتهاء شغّل اختبارات :app:testDebugUnitTest وبناء :app:assembleDebug للتحقق من سلامة المشروع 100% ثم أعطني ملخصاً بالعربية.`,
+
+        leftover: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بقسم Fragile Zones (خصوصاً عدم المساس بـ signingConfigs ومسار Room schemas).
+المطلوب: تنفيذ تنظيف وتوحيد بقايا العمليات السابقة فقط (LEFT-01, LEFT-02, LEFT-03, LEFT-04) كما هي موثقة في الـ Blueprint، ثم التحقق عبر تشغيل :app:testDebugUnitTest و :app:assembleDebug وإعطائي ملخصاً بالعربية.`,
+
+        bugs: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بجميع القواعد المحاسبية وقسم Fragile Zones.
+المطلوب: إصلاح الأخطاء البرمجية الأربعة الموثقة (BUG-01, BUG-02, BUG-03, BUG-04):
+1. حماية الرصيد الافتتاحي والعملة الحالية عند استعادة نسخة احتياطية بوضع الدمج MERGE_BY_ID (BUG-01).
+2. إضافة استخراج walletId لمخطط وبرومبت الذكاء الاصطناعي السحابي Gemini/OpenRouter (BUG-02).
+3. تضمين walletId في بصمة منع التكرار اليدوي وتفعيل تعلم قواعد التصنيف عند الحفظ اليدوي (BUG-03).
+4. إضافة عمودي Wallet و RefundOffset لتصدير CSV وتمرير hideBalances للرسم اليومي وميزانيات التصنيفات (BUG-04).
+أضف اختبارات Unit/Robolectric تغطي هذه الحالات وتأكد من نجاح :app:testDebugUnitTest و :app:assembleDebug بالكامل.`,
+
+        security: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بقسم Fragile Zones.
+المطلوب: تنفيذ تحسينات الأمان والخصوصية (SEC-01, SEC-02, SEC-03):
+1. استثناء datastore/masroofi_preferences.preferences_pb في backup_rules.xml و data_extraction_rules.xml لمنع عدم التزامن السحابي (SEC-01).
+2. تفعيل FLAG_SECURE على نافذة التطبيق تلقائياً عند تفعيل إخفاء الأرصدة hideBalances لحماية شاشة التطبيقات المفتوحة (SEC-02).
+3. وضع حد أقصى آمن (4000 حرف) عند لصق النص من الحافظة في شاشة الإدخال الذكي (SEC-03).
+تحقق عبر :app:testDebugUnitTest و :app:assembleDebug وأعطني ملخصاً بالعربية.`,
+
+        perf: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بقسم Fragile Zones وجميع testTags الخاصة بالاختبارات.
+المطلوب: تنفيذ تحسينات الأداء وحجم التطبيق (PERF-01, PERF-02, PERF-03):
+1. استبدال الأيقونات المستخدمة من material-icons-extended بـ ImageVector / Vector Drawables خفيفة وإزالة المكتبة الضخمة من app/build.gradle.kts (PERF-01).
+2. دمج حفظ قواعد التصنيف المتعلمة داخل نفس الـ @Transaction في insertBatchWithIdempotency لمنع استعلامات N+1 (PERF-02).
+3. تجهيز تعبيرات Regex مسبقاً في EgyptianArabicLocalParser وإضافة ذاكرة مؤقتة للملخص الذكي في MasroofiViewModel لتوفير استهلاك API (PERF-03).
+تحقق عبر :app:testDebugUnitTest و :app:assembleDebug وقارن حجم الـ APK قبل وبعد.`,
+
+        themes_only: `اقرأ ملف AI_PROJECT_BLUEPRINT.md (البند UX-01) أولاً.
+المطلوب: تعديل عرض السمات اللونية الخمس (EMERALD, ROYAL_SAPPHIRE, NILE_GOLD, AMETHYST, AMOLED_MIDNIGHT) في SettingsAndCategoriesScreen.kt من شريط LazyRow أفقي مخفي إلى شبكة مرئية واضحة من عمودين تعرض جميع السمات الخمس معاً أمام المستخدم بدون الحاجة لتمرير أفقي مخفي، مع الحفاظ على جميع testTags لنجاح اختبارات Robolectric، ثم ثبّت التحديث على هاتفي المتصل وتأكد من نجاح الاختبارات.`,
+
+        ux: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بقسم Fragile Zones وجميع testTags.
+المطلوب: تنفيذ تحسينات تجربة المستخدم وقابلية الصيانة (UX-01, UX-02, UX-03):
+1. تحويل معرض السمات اللونية الخمس في الإعدادات إلى شبكة مرئية تعرض الخمس سمات معاً دون تمرير أفقي مخفي (UX-01).
+2. جعل مفاتيح التبديل (Switches) ومزود الخدمة في إعدادات الذكاء الاصطناعي تُحفظ تلقائياً فور التغيير مع توضيح نطاق المحفظة المختارة في الرئيسية (UX-02).
+3. تقسيم شاشة SettingsAndCategoriesScreen.kt الكبيرة إلى مكونات فرعية منظمة وسهلة الصيانة دون كسر أي ميزة أو testTag (UX-03).
+تحقق عبر :app:testDebugUnitTest و :app:assembleDebug وثبّت النسخة على هاتفي المتصل.`,
+
+        phase1: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً. نفّذ (Phase 1 — تنظيف الكود الميت الآمن 100%: DEAD-01, DEAD-02, DEAD-03, DEAD-04) فقط دون لمس أي منطق تشغيلي، ثم شغّل :app:testDebugUnitTest و :app:assembleDebug للتأكد من نجاح جميع الاختبارات وأبلغني بالنتيجة بالعربية.`,
+
+        phase2: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً. نفّذ (Phase 2 — إغلاق الأخطاء الحرجة وتحصين الأمان والخصوصية: BUG-01, BUG-02, BUG-03, BUG-04, SEC-01, SEC-02, SEC-03) مع إضافة اختبارات آلية تغطي التعديلات، وتأكد من نجاح :app:testDebugUnitTest و :app:assembleDebug بالكامل ثم أبلغني بالنتيجة بالعربية.`,
+
+        phase3: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً. نفّذ (Phase 3 — توحيد بقايا العمليات السابقة وإزالة التكرار: LEFT-01, LEFT-02, LEFT-03, LEFT-04) مع الحفاظ التام على signingConfigs ومسار مخططات Room، وتأكد من نجاح الاختبارات والبناء ثم أبلغني بالنتيجة بالعربية.`,
+
+        phase4: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً. نفّذ (Phase 4 — إظهار السمات الخمس كاملة في شبكة مرئية وتسريع الأداء وتخفيف حجم التطبيق: UX-01, UX-02, UX-03, PERF-01, PERF-02, PERF-03)، ثم شغّل جميع الاختبارات وثبّت النسخة النهائية على هاتفي المتصل وأرني ملخص النتيجة بالعربية.`,
+
+        all_phases: `اقرأ ملف AI_PROJECT_BLUEPRINT.md بالكامل أولاً والتزم بجميع القواعد في Canonical Project Rules و Fragile Zones.
+المطلوب: تنفيذ خطة الإصلاح المتدرجة الآمنة عبر المراحل الأربع بالترتيب (Phase 1 -> Phase 2 -> Phase 3 -> Phase 4)، وبحيث تشمل في المقدمة إظهار جميع السمات اللونية الخمس معاً في شبكة مرئية واضحة في الإعدادات (UX-01)، مع التحقق من نجاح جميع الاختبارات (:app:testDebugUnitTest و :app:assembleDebug) وتثبيت النسخة المحدثة على هاتفي المتصل عند الانتهاء وإعطائي ملخصاً شاملاً بالعربية.`
+      };
+
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let currentIndex = 0;
+
+      const progressFill = document.getElementById('progressFill');
+      const slideCounter = document.getElementById('slideCounter');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const openDrawerBtn = document.getElementById('openDrawerBtn');
+      const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+      const slideDrawer = document.getElementById('slideDrawer');
+      const drawerBackdrop = document.getElementById('drawerBackdrop');
+      const drawerList = document.getElementById('drawerList');
+      const copyToast = document.getElementById('copyToast');
+      let toastTimer = null;
+
+      // Populate Drawer
+      slides.forEach((slide, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'drawer-item' + (idx === 0 ? ' current' : '');
+        btn.textContent = slide.getAttribute('data-title') || ('الشريحة ' + (idx + 1));
+        btn.addEventListener('click', () => {
+          goToSlide(idx);
+          closeDrawer();
+        });
+        drawerList.appendChild(btn);
+      });
+
+      function updateUI() {
+        slides.forEach((s, idx) => {
+          s.classList.toggle('active', idx === currentIndex);
+        });
+        const pct = ((currentIndex + 1) / total) * 100;
+        progressFill.style.width = pct.toFixed(2) + '%';
+        slideCounter.textContent = (currentIndex + 1) + ' / ' + total;
+        prevBtn.disabled = currentIndex === 0;
+        nextBtn.disabled = currentIndex === total - 1;
+
+        Array.from(drawerList.children).forEach((item, idx) => {
+          item.classList.toggle('current', idx === currentIndex);
+        });
+      }
+
+      function goToSlide(idx) {
+        if (idx < 0 || idx >= total) return;
+        currentIndex = idx;
+        slides[currentIndex].scrollTop = 0;
+        updateUI();
+      }
+
+      function nextSlide() {
+        if (currentIndex < total - 1) goToSlide(currentIndex + 1);
+      }
+
+      function prevSlide() {
+        if (currentIndex > 0) goToSlide(currentIndex - 1);
+      }
+
+      function openDrawer() {
+        slideDrawer.classList.add('open');
+        drawerBackdrop.classList.add('open');
+      }
+
+      function closeDrawer() {
+        slideDrawer.classList.remove('open');
+        drawerBackdrop.classList.remove('open');
+      }
+
+      prevBtn.addEventListener('click', prevSlide);
+      nextBtn.addEventListener('click', nextSlide);
+      openDrawerBtn.addEventListener('click', openDrawer);
+      closeDrawerBtn.addEventListener('click', closeDrawer);
+      drawerBackdrop.addEventListener('click', closeDrawer);
+
+      // Keyboard navigation (RTL natural: ArrowLeft = Next, ArrowRight = Prev)
+      document.addEventListener('keydown', function (e) {
+        if (slideDrawer.classList.contains('open')) {
+          if (e.key === 'Escape') closeDrawer();
+          return;
+        }
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (e.key === 'ArrowLeft' || e.key === 'PageDown') {
+          e.preventDefault();
+          nextSlide();
+        } else if (e.key === 'ArrowRight' || e.key === 'PageUp') {
+          e.preventDefault();
+          prevSlide();
+        } else if (e.key === ' ' && tag !== 'button' && tag !== 'input' && tag !== 'textarea') {
+          e.preventDefault();
+          nextSlide();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          goToSlide(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          goToSlide(total - 1);
+        }
+      });
+
+      // Touch swipe navigation
+      let touchStartX = 0;
+      let touchStartY = 0;
+      document.addEventListener('touchstart', function (e) {
+        if (!e.changedTouches || !e.changedTouches.length) return;
+        touchStartX = e.changedTouches[0].screenX;
+        touchStartY = e.changedTouches[0].screenY;
+      }, { passive: true });
+
+      document.addEventListener('touchend', function (e) {
+        if (!e.changedTouches || !e.changedTouches.length || slideDrawer.classList.contains('open')) return;
+        const dx = e.changedTouches[0].screenX - touchStartX;
+        const dy = e.changedTouches[0].screenY - touchStartY;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          // In RTL, swiping finger right (dx > 0) reveals next slide on the left
+          if (dx > 0) nextSlide();
+          else prevSlide();
+        }
+      }, { passive: true });
+
+      // Copy prompt helper with fallback for file:// protocol
+      function copyTextToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      function showToast() {
+        copyToast.classList.add('visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          copyToast.classList.remove('visible');
+        }, 2800);
+      }
+
+      document.querySelectorAll('[data-prompt-key]').forEach((btn) => {
+        btn.addEventListener('click', function () {
+          const key = btn.getAttribute('data-prompt-key');
+          const promptText = PROMPTS[key];
+          if (!promptText) return;
+          copyTextToClipboard(promptText).then(showToast);
+        });
+      });
+
+      updateUI();
+    })();
+  </script>
+</body>
+</html>
