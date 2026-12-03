@@ -19,3 +19,4 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+phone-backups/
