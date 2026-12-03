@@ -3,6 +3,7 @@ package com.example.domain.ai
 import com.example.data.local.CategoryEntity
 import com.example.data.preferences.AiProviderType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -108,16 +109,72 @@ class RemoteAiProviderClient(
             userPrompt = "Ping connection test. Return {\"status\":\"ok\"}",
             expectJson = false
         )
-        res.map { "تم الاتصال بنجاح مع المزود (${providerType.name}) والنموذج ($modelId)." }
+        res.map {
+            val answered = lastAnsweringModelId ?: modelId
+            if (answered.equals(modelId.removePrefix("models/").trim(), ignoreCase = true)) {
+                "تم الاتصال بنجاح مع المزود (${providerType.name}) والنموذج ($modelId)."
+            } else {
+                "تم الاتصال بنجاح عبر النموذج البديل ($answered) لأن ($modelId) عليه ضغط حالياً."
+            }
+        }
     }
 
-    private fun executeModelCall(
+    /** Model that produced the last successful answer (may be a fallback). */
+    @Volatile
+    var lastAnsweringModelId: String? = null
+        private set
+
+    /**
+     * Calls the provider with retry + model fallback for transient overload errors
+     * (HTTP 429/500/502/503/504). Gemini often answers 503 "high demand" on popular models;
+     * retrying shortly and then falling back to a sibling Flash model usually succeeds.
+     */
+    private suspend fun executeModelCall(
         apiKey: String,
         modelId: String,
         systemInstruction: String,
         userPrompt: String,
         expectJson: Boolean
     ): Result<String> {
+        val primary = modelId.removePrefix("models/").trim()
+        val candidates = if (providerType == AiProviderType.GEMINI) {
+            listOf(primary) + GEMINI_FALLBACK_MODELS.filterNot { it.equals(primary, ignoreCase = true) }
+        } else {
+            listOf(primary)
+        }
+
+        var lastFailure: Result<String> = Result.failure(AiServiceException.ServerFailure())
+        for (candidate in candidates) {
+            for (attempt in 0 until ATTEMPTS_PER_MODEL) {
+                val outcome = executeSingleCall(apiKey, candidate, systemInstruction, userPrompt, expectJson)
+                if (outcome.result.isSuccess) {
+                    lastAnsweringModelId = candidate
+                    return outcome.result
+                }
+                lastFailure = outcome.result
+                when (outcome.retry) {
+                    RetryAdvice.STOP -> return outcome.result
+                    RetryAdvice.NEXT_MODEL -> break
+                    RetryAdvice.RETRY_SAME -> if (attempt < ATTEMPTS_PER_MODEL - 1) {
+                        delay(RETRY_BACKOFF_MS * (attempt + 1))
+                    }
+                }
+            }
+        }
+        return lastFailure
+    }
+
+    private enum class RetryAdvice { STOP, RETRY_SAME, NEXT_MODEL }
+
+    private class CallOutcome(val result: Result<String>, val retry: RetryAdvice)
+
+    private fun executeSingleCall(
+        apiKey: String,
+        modelId: String,
+        systemInstruction: String,
+        userPrompt: String,
+        expectJson: Boolean
+    ): CallOutcome {
         return try {
             val request = when (providerType) {
                 AiProviderType.GEMINI -> buildGeminiRequest(
@@ -139,29 +196,43 @@ class RemoteAiProviderClient(
             httpClient.newCall(request).execute().use { response ->
                 val bodyStr = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return Result.failure(mapHttpError(response.code, bodyStr))
+                    if (com.example.BuildConfig.DEBUG) {
+                        // Debug builds only: HTTP status + provider error body (never the key).
+                        android.util.Log.w("MasroofiAI", "HTTP ${response.code} from ${providerType.name}/$modelId: ${bodyStr.take(800)}")
+                    }
+                    val advice = when (response.code) {
+                        500, 502, 503, 504 -> RetryAdvice.RETRY_SAME
+                        429, 404 -> RetryAdvice.NEXT_MODEL
+                        else -> RetryAdvice.STOP
+                    }
+                    return CallOutcome(Result.failure(mapHttpError(response.code, bodyStr)), advice)
                 }
                 if (bodyStr.isBlank()) {
-                    return Result.failure(AiServiceException.EmptyResponse())
+                    return CallOutcome(Result.failure(AiServiceException.EmptyResponse()), RetryAdvice.STOP)
                 }
                 val extractedText = when (providerType) {
                     AiProviderType.GEMINI -> extractGeminiText(bodyStr)
                     AiProviderType.OPENROUTER -> extractOpenRouterText(bodyStr)
                 }
                 if (extractedText.isNullOrBlank()) {
-                    Result.failure(AiServiceException.EmptyResponse())
+                    CallOutcome(Result.failure(AiServiceException.EmptyResponse()), RetryAdvice.STOP)
                 } else {
-                    Result.success(extractedText)
+                    CallOutcome(Result.success(extractedText), RetryAdvice.STOP)
                 }
             }
         } catch (_: SocketTimeoutException) {
-            Result.failure(
-                AiServiceException.NetworkFailure("انتهت مهلة الاتصال بالخادم. يرجى المحاولة مرة أخرى.")
+            if (com.example.BuildConfig.DEBUG) android.util.Log.w("MasroofiAI", "Timeout from ${providerType.name}/$modelId")
+            CallOutcome(
+                Result.failure(
+                    AiServiceException.NetworkFailure("انتهت مهلة الاتصال بالخادم. يرجى المحاولة مرة أخرى.")
+                ),
+                RetryAdvice.NEXT_MODEL
             )
         } catch (_: IOException) {
-            Result.failure(AiServiceException.NetworkFailure())
-        } catch (_: Exception) {
-            Result.failure(AiServiceException.MalformedResponse())
+            CallOutcome(Result.failure(AiServiceException.NetworkFailure()), RetryAdvice.STOP)
+        } catch (e: Exception) {
+            if (com.example.BuildConfig.DEBUG) android.util.Log.w("MasroofiAI", "AI call failed: ${e.javaClass.simpleName}: ${e.message}")
+            CallOutcome(Result.failure(AiServiceException.MalformedResponse()), RetryAdvice.STOP)
         }
     }
 
@@ -323,10 +394,13 @@ class RemoteAiProviderClient(
     }
 
     private fun mapHttpError(code: Int, body: String): AiServiceException {
+        val providerMessage = runCatching {
+            JSONObject(body).optJSONObject("error")?.optString("message").orEmpty()
+        }.getOrDefault("")
         return when (code) {
             400 -> {
                 if (body.contains("API_KEY_INVALID", ignoreCase = true) ||
-                    body.contains("key", ignoreCase = true)
+                    body.contains("API key not valid", ignoreCase = true)
                 ) {
                     AiServiceException.InvalidApiKey()
                 } else if (body.contains("model", ignoreCase = true)) {
@@ -338,8 +412,17 @@ class RemoteAiProviderClient(
             401, 403 -> AiServiceException.InvalidApiKey()
             404 -> AiServiceException.UnsupportedModel("النموذج المحدد غير موجود (404). يرجى التحقق من اسم النموذج في الإعدادات.")
             429 -> AiServiceException.RateLimited()
-            in 500..599 -> AiServiceException.ServerFailure()
-            else -> AiServiceException.ServerFailure("فشل الطلب برمز HTTP $code.")
+            503 -> AiServiceException.ServerFailure(
+                "خوادم الذكاء الاصطناعي عليها ضغط عالٍ حالياً (503) وتمت إعادة المحاولة ونماذج بديلة دون نجاح. حاول بعد دقيقة أو استخدم المحلل المحلي."
+            )
+            in 500..599 -> AiServiceException.ServerFailure(
+                "حدث خطأ من خادم الذكاء الاصطناعي (HTTP $code). يرجى المحاولة لاحقاً." +
+                    if (providerMessage.isNotBlank()) "\n${providerMessage.take(160)}" else ""
+            )
+            else -> AiServiceException.ServerFailure(
+                "فشل الطلب برمز HTTP $code." +
+                    if (providerMessage.isNotBlank()) "\n${providerMessage.take(160)}" else ""
+            )
         }
     }
 
@@ -372,6 +455,11 @@ class RemoteAiProviderClient(
     companion object {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private const val MAX_INPUT_CHARS = 4000
+        private const val ATTEMPTS_PER_MODEL = 2
+        private const val RETRY_BACKOFF_MS = 1500L
+
+        /** Stable Gemini Flash models tried, in order, when the chosen model is overloaded. */
+        private val GEMINI_FALLBACK_MODELS = listOf("gemini-3.6-flash", "gemini-3.5-flash-lite")
 
         private val SYSTEM_INSTRUCTION_JSON_PARSER = """
             أنت محلل معاملات مالية دقيق لتطبيق "مصروفي" (Masroofi AI) باللهجة المصرية والعربية والإنجليزية ورسائل البنوك والمحافظ.
