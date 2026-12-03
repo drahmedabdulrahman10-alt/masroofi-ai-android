@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -296,6 +297,9 @@ class ExampleRobolectricTest {
             MasroofiApp(viewModel = viewModel)
         }
         composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("current_balance_card").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Verify Home Dashboard elements and v2.0 raised center AI button are displayed
         composeTestRule.onNodeWithTag("current_balance_card").assertIsDisplayed()

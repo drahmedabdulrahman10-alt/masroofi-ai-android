@@ -323,7 +323,11 @@ private fun MasroofiAppContent(
                                         onOpenDebts = { openAddPerson ->
                                             debtsInitialOpenAddPerson = openAddPerson
                                             showDebtsScreen = true
-                                        }
+                                        },
+                                        onOpenSettings = {
+                                            currentDestination = MasroofiDestination.SETTINGS
+                                        },
+                                        onDismissBackupBanner = viewModel::dismissBackupReminderBanner
                                     )
                                 }
 
@@ -388,6 +392,11 @@ private fun MasroofiAppContent(
                                         onRemoveApiKey = viewModel::removeApiKey,
                                         onTestAiConnection = viewModel::testAiConnection,
                                         onCreateBackupJson = viewModel::createBackupJson,
+                                        onManualBackupSuccess = viewModel::recordManualBackupSuccess,
+                                        onSetAutoBackupFolder = viewModel::setAutoBackupFolder,
+                                        onSetAutoBackupEnabled = viewModel::setAutoBackupEnabled,
+                                        onSetAutoBackupFrequency = viewModel::setAutoBackupFrequency,
+                                        onRunAutoBackupNow = viewModel::runAutoBackupNow,
                                         onValidateRestoreJson = viewModel::validateBackupFileContent,
                                         onDismissBackupPreview = viewModel::dismissBackupPreview,
                                         onConfirmRestoreBackup = viewModel::confirmRestoreBackup,

@@ -61,6 +61,11 @@ object SupportedCurrencies {
         all.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EGP
 }
 
+enum class AutoBackupFrequency(val arabicLabel: String, val intervalMillis: Long) {
+    DAILY("يومي", 24L * 60L * 60L * 1000L),
+    WEEKLY("أسبوعي", 7L * 24L * 60L * 60L * 1000L)
+}
+
 data class AppPreferencesState(
     val currencyCode: String = "EGP",
     val currencySymbol: String = "ج.م",
@@ -77,7 +82,15 @@ data class AppPreferencesState(
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val colorTheme: AppColorTheme = AppColorTheme.EMERALD,
     val hideBalances: Boolean = false,
-    val categoriesSeeded: Boolean = false
+    val categoriesSeeded: Boolean = false,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupTreeUri: String? = null,
+    val autoBackupFolderName: String? = null,
+    val autoBackupFrequency: AutoBackupFrequency = AutoBackupFrequency.DAILY,
+    val lastAutoBackupAt: Long? = null,
+    val lastAutoBackupError: String? = null,
+    val lastBackupAt: Long? = null,
+    val backupBannerDismissedUntil: Long = 0L
 )
 
 class AppPreferencesRepository(
@@ -102,6 +115,14 @@ class AppPreferencesRepository(
         val COLOR_THEME = stringPreferencesKey("color_theme")
         val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
         val CATEGORIES_SEEDED = booleanPreferencesKey("categories_seeded")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_TREE_URI = stringPreferencesKey("auto_backup_tree_uri")
+        val AUTO_BACKUP_FOLDER_NAME = stringPreferencesKey("auto_backup_folder_name")
+        val AUTO_BACKUP_FREQUENCY = stringPreferencesKey("auto_backup_frequency")
+        val LAST_AUTO_BACKUP_AT = longPreferencesKey("last_auto_backup_at")
+        val LAST_AUTO_BACKUP_ERROR = stringPreferencesKey("last_auto_backup_error")
+        val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
+        val BACKUP_BANNER_DISMISSED_UNTIL = longPreferencesKey("backup_banner_dismissed_until")
     }
 
     val preferencesFlow: Flow<AppPreferencesState> = dataStore.data.map { prefs ->
@@ -121,6 +142,11 @@ class AppPreferencesRepository(
         val colorTheme = runCatching {
             AppColorTheme.valueOf(prefs[Keys.COLOR_THEME] ?: AppColorTheme.EMERALD.name)
         }.getOrDefault(AppColorTheme.EMERALD)
+        val autoBackupFrequency = runCatching {
+            AutoBackupFrequency.valueOf(
+                prefs[Keys.AUTO_BACKUP_FREQUENCY] ?: AutoBackupFrequency.DAILY.name
+            )
+        }.getOrDefault(AutoBackupFrequency.DAILY)
 
         AppPreferencesState(
             currencyCode = currency.code,
@@ -141,7 +167,15 @@ class AppPreferencesRepository(
             themePreference = themePref,
             colorTheme = colorTheme,
             hideBalances = prefs[Keys.HIDE_BALANCES] ?: false,
-            categoriesSeeded = prefs[Keys.CATEGORIES_SEEDED] ?: false
+            categoriesSeeded = prefs[Keys.CATEGORIES_SEEDED] ?: false,
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupTreeUri = prefs[Keys.AUTO_BACKUP_TREE_URI]?.takeIf { it.isNotBlank() },
+            autoBackupFolderName = prefs[Keys.AUTO_BACKUP_FOLDER_NAME]?.takeIf { it.isNotBlank() },
+            autoBackupFrequency = autoBackupFrequency,
+            lastAutoBackupAt = prefs[Keys.LAST_AUTO_BACKUP_AT],
+            lastAutoBackupError = prefs[Keys.LAST_AUTO_BACKUP_ERROR]?.takeIf { it.isNotBlank() },
+            lastBackupAt = prefs[Keys.LAST_BACKUP_AT],
+            backupBannerDismissedUntil = prefs[Keys.BACKUP_BANNER_DISMISSED_UNTIL] ?: 0L
         )
     }
 
@@ -209,6 +243,56 @@ class AppPreferencesRepository(
     suspend fun markCategoriesSeeded() {
         dataStore.edit { prefs ->
             prefs[Keys.CATEGORIES_SEEDED] = true
+        }
+    }
+
+    suspend fun setAutoBackupFolder(treeUri: String, folderName: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_TREE_URI] = treeUri
+            prefs[Keys.AUTO_BACKUP_FOLDER_NAME] = folderName
+            prefs[Keys.AUTO_BACKUP_ENABLED] = true
+            prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+        }
+    }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_ENABLED] = enabled
+            if (!enabled) {
+                prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+            }
+        }
+    }
+
+    suspend fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_BACKUP_FREQUENCY] = frequency.name
+        }
+    }
+
+    suspend fun recordAutoBackupSuccess(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTO_BACKUP_AT] = timestampMillis
+            prefs[Keys.LAST_BACKUP_AT] = timestampMillis
+            prefs.remove(Keys.LAST_AUTO_BACKUP_ERROR)
+        }
+    }
+
+    suspend fun recordAutoBackupFailure(errorMessage: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTO_BACKUP_ERROR] = errorMessage
+        }
+    }
+
+    suspend fun recordManualBackupSuccess(timestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_BACKUP_AT] = timestampMillis
+        }
+    }
+
+    suspend fun dismissBackupBannerUntil(untilTimestampMillis: Long) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BACKUP_BANNER_DISMISSED_UNTIL] = untilTimestampMillis
         }
     }
 

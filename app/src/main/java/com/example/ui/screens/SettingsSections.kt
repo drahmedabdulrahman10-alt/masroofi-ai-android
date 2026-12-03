@@ -71,6 +71,7 @@ import com.example.data.local.TransactionType
 import com.example.data.preferences.AiProviderType
 import com.example.data.preferences.AppColorTheme
 import com.example.data.preferences.AppPreferencesState
+import com.example.data.preferences.AutoBackupFrequency
 import com.example.data.preferences.SupportedCurrencies
 import com.example.data.preferences.ThemePreference
 import com.example.domain.MoneyUtils
@@ -965,6 +966,144 @@ internal fun BackupAndExportSectionCard(
                 Icon(imageVector = MasroofiIcons.TableView, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("تصدير المعاملات إلى ملف جدول (CSV)")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AutoBackupSectionCard(
+    prefs: AppPreferencesState,
+    isRunningAutoBackup: Boolean,
+    onPickFolder: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSelectFrequency: (AutoBackupFrequency) -> Unit,
+    onRunBackupNow: () -> Unit
+) {
+    val hasFolder = !prefs.autoBackupTreeUri.isNullOrBlank()
+    Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("auto_backup_section")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "النسخ الاحتياطي التلقائي",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "حفظ نسخة محلية تلقائياً في مجلد على جهازك (يحتفظ بآخر 10 نسخ).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = prefs.autoBackupEnabled,
+                    onCheckedChange = { checked ->
+                        if (checked && !hasFolder) {
+                            onPickFolder()
+                        } else {
+                            onToggleEnabled(checked)
+                        }
+                    },
+                    modifier = Modifier.testTag("auto_backup_toggle")
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (hasFolder) {
+                            "المجلد المختار: ${prefs.autoBackupFolderName ?: "مجلد النسخ الاحتياطي"}"
+                        } else {
+                            "لم يتم اختيار مجلد الحفظ بعد"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (prefs.lastAutoBackupAt != null) {
+                        Text(
+                            text = "آخر نسخة تلقائية: ${MoneyUtils.formatArabicReadableDate(prefs.lastAutoBackupAt)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!prefs.lastAutoBackupError.isNullOrBlank()) {
+                        Text(
+                            text = prefs.lastAutoBackupError,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onPickFolder,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 46.dp)
+                        .testTag("pick_auto_backup_folder_btn")
+                ) {
+                    Text("اختيار مجلد الحفظ", maxLines = 1)
+                }
+
+                Button(
+                    onClick = onRunBackupNow,
+                    enabled = hasFolder && !isRunningAutoBackup,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 46.dp)
+                        .testTag("run_auto_backup_now_btn")
+                ) {
+                    if (isRunningAutoBackup) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text("نسخ الآن", maxLines = 1)
+                }
+            }
+
+            Text("تكرار النسخ التلقائي:", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AutoBackupFrequency.entries.forEach { freq ->
+                    FilterChip(
+                        selected = prefs.autoBackupFrequency == freq,
+                        onClick = { onSelectFrequency(freq) },
+                        label = { Text(freq.arabicLabel) },
+                        modifier = Modifier.testTag("auto_backup_freq_${freq.name}")
+                    )
+                }
             }
         }
     }

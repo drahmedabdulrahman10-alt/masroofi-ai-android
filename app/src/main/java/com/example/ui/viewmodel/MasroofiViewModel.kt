@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.data.backup.AutoBackupManager
+import com.example.data.backup.AutoBackupResult
 import com.example.data.backup.BackupExportManager
 import com.example.data.backup.BackupValidationPreview
 import com.example.data.local.BudgetEntity
@@ -21,11 +23,13 @@ import com.example.data.preferences.AiProviderType
 import com.example.data.preferences.AppColorTheme
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppPreferencesState
+import com.example.data.preferences.AutoBackupFrequency
 import com.example.data.preferences.SecureKeyStorage
 import com.example.data.preferences.ThemeCache
 import com.example.data.preferences.ThemePreference
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.RestoreMode
+import com.example.domain.CurrencyChangeHelper
 import com.example.domain.DebtSummary
 import com.example.domain.FinancialCalculator
 import com.example.domain.FinancialSummary
@@ -143,6 +147,7 @@ data class MasroofiUiState(
     val connectionTestSuccess: Boolean? = null,
     // Backup Preview
     val pendingBackupPreview: BackupValidationPreview? = null,
+    val isRunningAutoBackup: Boolean = false,
     // Feedback Snackbar & Undo
     val snackbarMessage: String? = null,
     val canUndoLastDelete: Boolean = false
@@ -171,6 +176,7 @@ private data class TransientInteractiveState(
     val connectionTestMessage: String? = null,
     val connectionTestSuccess: Boolean? = null,
     val pendingBackupPreview: BackupValidationPreview? = null,
+    val isRunningAutoBackup: Boolean = false,
     val snackbarMessage: String? = null,
     val canUndoLastDelete: Boolean = false
 )
@@ -208,7 +214,8 @@ private data class ComputedLedgerBundle(
 
 class MasroofiViewModel(
     private val repository: FinanceRepository,
-    private val themeCache: ThemeCache? = null
+    private val themeCache: ThemeCache? = null,
+    private val autoBackupManager: AutoBackupManager? = null
 ) : ViewModel() {
 
     companion object {
@@ -226,6 +233,7 @@ class MasroofiViewModel(
             repository.ensureDefaultCategoriesSeeded()
             smartSummaryCache.clear()
             refreshKeyMetadataAsync()
+            autoBackupManager?.runIfDue(force = false)
         }
     }
 
@@ -431,6 +439,7 @@ class MasroofiViewModel(
             connectionTestMessage = transient.connectionTestMessage,
             connectionTestSuccess = transient.connectionTestSuccess,
             pendingBackupPreview = transient.pendingBackupPreview,
+            isRunningAutoBackup = transient.isRunningAutoBackup,
             snackbarMessage = transient.snackbarMessage,
             canUndoLastDelete = transient.canUndoLastDelete
         )
@@ -1405,6 +1414,66 @@ class MasroofiViewModel(
 
     suspend fun createBackupJson(): String = repository.createBackupJson()
 
+    fun recordManualBackupSuccess() {
+        viewModelScope.launch {
+            repository.preferencesRepository.recordManualBackupSuccess(System.currentTimeMillis())
+        }
+    }
+
+    fun setAutoBackupFolder(treeUri: String, folderName: String) {
+        viewModelScope.launch {
+            repository.preferencesRepository.setAutoBackupFolder(treeUri, folderName)
+            showSnackbar("تم تفعيل النسخ الاحتياطي التلقائي في مجلد: $folderName")
+            autoBackupManager?.runIfDue(force = false)
+        }
+    }
+
+    fun setAutoBackupEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferencesRepository.setAutoBackupEnabled(enabled)
+            showSnackbar(
+                if (enabled) "تم تفعيل النسخ الاحتياطي التلقائي"
+                else "تم إيقاف النسخ الاحتياطي التلقائي"
+            )
+        }
+    }
+
+    fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        viewModelScope.launch {
+            repository.preferencesRepository.setAutoBackupFrequency(frequency)
+            showSnackbar("تم ضبط تكرار النسخ التلقائي: ${frequency.arabicLabel}")
+        }
+    }
+
+    fun runAutoBackupNow() {
+        val manager = autoBackupManager ?: return
+        if (transientState.value.isRunningAutoBackup) return
+        transientState.update { it.copy(isRunningAutoBackup = true) }
+        viewModelScope.launch {
+            val result = manager.runIfDue(force = true)
+            transientState.update { it.copy(isRunningAutoBackup = false) }
+            when (result) {
+                is AutoBackupResult.Success -> {
+                    showSnackbar("تم حفظ النسخة الاحتياطية التلقائية (${result.fileName}) بنجاح")
+                }
+                is AutoBackupResult.Error -> {
+                    showSnackbar(result.arabicMessage)
+                }
+                AutoBackupResult.Skipped -> {
+                    showSnackbar("لم يتم تنفيذ النسخ الاحتياطي التلقائي")
+                }
+            }
+        }
+    }
+
+    fun dismissBackupReminderBanner() {
+        viewModelScope.launch {
+            repository.preferencesRepository.dismissBackupBannerUntil(
+                System.currentTimeMillis() + CurrencyChangeHelper.BACKUP_BANNER_DISMISS_MILLIS
+            )
+        }
+    }
+
     suspend fun exportCsvString(): String = repository.exportCsvString()
 
     suspend fun buildCurrentPeriodReport(): PeriodReport = withContext(Dispatchers.Default) {
@@ -1612,7 +1681,12 @@ class MasroofiViewModel(
             val db = MasroofiDatabase.getInstance(context)
             val prefsRepo = AppPreferencesRepository(context.applicationContext)
             val repository = FinanceRepository(db.dao(), prefsRepo)
-            return MasroofiViewModel(repository, ThemeCache(context.applicationContext)) as T
+            val autoBackupManager = AutoBackupManager(context.applicationContext, repository, prefsRepo)
+            return MasroofiViewModel(
+                repository = repository,
+                themeCache = ThemeCache(context.applicationContext),
+                autoBackupManager = autoBackupManager
+            ) as T
         }
     }
 }

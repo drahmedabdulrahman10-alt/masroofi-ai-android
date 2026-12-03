@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
@@ -62,6 +63,7 @@ import com.example.data.local.DefaultWallets
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
 import com.example.domain.BudgetStatus
+import com.example.domain.CurrencyChangeHelper
 import com.example.domain.MoneyUtils
 import com.example.ui.components.CategoryDonutAndBarsChart
 import com.example.ui.components.TransactionItemCard
@@ -86,6 +88,8 @@ fun HomeScreen(
     onSelectWalletFilter: (String) -> Unit = {},
     onToggleHideBalances: () -> Unit = {},
     onOpenDebts: (openAddPerson: Boolean) -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onDismissBackupBanner: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val financeColors = MasroofiFinanceTheme.colors
@@ -104,6 +108,13 @@ fun HomeScreen(
             uiState.allTransactions.filter { it.walletId.equals(activeWallet, ignoreCase = true) }
         }
         base.take(8)
+    }
+
+    val showBackupReminderBanner = remember(uiState.allTransactions.size, uiState.preferences) {
+        CurrencyChangeHelper.shouldShowBackupReminderBanner(
+            transactionCount = uiState.allTransactions.size,
+            prefs = uiState.preferences
+        )
     }
 
     var showOpeningBalanceDialog by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +203,59 @@ fun HomeScreen(
                         onClick = { onSelectWalletFilter(wallet.id) },
                         label = { Text(wallet.arabicName) }
                     )
+                }
+            }
+        }
+
+        // 2.5 Backup Reminder Banner (when >= 1 tx, no recent backup, auto-backup not healthy)
+        if (showBackupReminderBanner) {
+            item {
+                val days = CurrencyChangeHelper.daysSinceLastBackup(uiState.preferences.lastBackupAt)
+                val bannerText = if (days != null) {
+                    "آخر نسخة احتياطية: من $days يوم — فعّل النسخ التلقائي عشان ما تخسرش بياناتك"
+                } else {
+                    "لسه مفيش نسخة احتياطية — فعّل النسخ التلقائي عشان ما تخسرش بياناتك"
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_backup_reminder_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = bannerText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.testTag("home_backup_reminder_settings_btn")
+                        ) {
+                            Text("تفعيل", fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = onDismissBackupBanner,
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("home_backup_reminder_dismiss_btn")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "إخفاء التذكير",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
                 }
             }
         }

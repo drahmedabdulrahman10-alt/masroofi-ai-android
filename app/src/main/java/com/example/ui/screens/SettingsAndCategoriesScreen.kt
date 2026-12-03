@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,13 +39,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.backup.AutoBackupManager
 import com.example.data.local.CategoryEntity
 import com.example.data.local.RefundAccountingMode
 import com.example.data.local.TransactionType
 import com.example.data.preferences.AiProviderType
 import com.example.data.preferences.AppColorTheme
+import com.example.data.preferences.AutoBackupFrequency
+import com.example.data.preferences.SupportedCurrencies
 import com.example.data.preferences.ThemePreference
 import com.example.data.repository.RestoreMode
+import com.example.domain.CurrencyChangeHelper
 import com.example.domain.FinancialCalculator
 import com.example.domain.MoneyUtils
 import com.example.ui.theme.MasroofiIcons
@@ -72,6 +77,11 @@ fun SettingsAndCategoriesScreen(
     onRemoveApiKey: (AiProviderType) -> Unit,
     onTestAiConnection: (AiProviderType, String, String) -> Unit,
     onCreateBackupJson: suspend () -> String,
+    onManualBackupSuccess: () -> Unit = {},
+    onSetAutoBackupFolder: (treeUri: String, folderName: String) -> Unit = { _, _ -> },
+    onSetAutoBackupEnabled: (Boolean) -> Unit = {},
+    onSetAutoBackupFrequency: (AutoBackupFrequency) -> Unit = {},
+    onRunAutoBackupNow: () -> Unit = {},
     onValidateRestoreJson: (String) -> Unit,
     onDismissBackupPreview: () -> Unit,
     onConfirmRestoreBackup: (RestoreMode) -> Unit,
@@ -135,6 +145,7 @@ fun SettingsAndCategoriesScreen(
     }
 
     var showCategoryBudgetModal by rememberSaveable { mutableStateOf(false) }
+    var pendingCurrencyCode by rememberSaveable { mutableStateOf<String?>(null) }
 
     val categoryTotalsMap = remember(uiState.allTransactions, categoriesMap) {
         FinancialCalculator.calculateNetCategoryTotals(uiState.allTransactions, categoriesMap)
@@ -176,10 +187,27 @@ fun SettingsAndCategoriesScreen(
                             out.write(json.toByteArray(StandardCharsets.UTF_8))
                         }
                     }
+                    onManualBackupSuccess()
                     onShowMessage("تم حفظ النسخة الاحتياطية (JSON) بنجاح بدون أي مفاتيح API.")
                 } catch (e: Exception) {
                     onShowMessage("فشل تصدير النسخة الاحتياطية: ${e.message}")
                 }
+            }
+        }
+    }
+
+    val pickAutoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, takeFlags)
+            }.onSuccess {
+                val folderName = AutoBackupManager.resolveFolderDisplayName(context, uri)
+                onSetAutoBackupFolder(uri.toString(), folderName)
+            }.onFailure {
+                onShowMessage("تعذر حفظ صلاحية الوصول للمجلد المختار. يرجى المحاولة مرة أخرى.")
             }
         }
     }
@@ -251,7 +279,21 @@ fun SettingsAndCategoriesScreen(
                 prefs = prefs,
                 onUpdateColorTheme = onUpdateColorTheme,
                 onUpdateTheme = onUpdateTheme,
-                onUpdateCurrency = onUpdateCurrency,
+                onUpdateCurrency = { targetCode ->
+                    if (!targetCode.equals(prefs.currencyCode, ignoreCase = true)) {
+                        val affected = CurrencyChangeHelper.countAffectedEntriesForCurrency(
+                            currentCurrencyCode = prefs.currencyCode,
+                            targetCurrencyCode = targetCode,
+                            transactions = uiState.allTransactions,
+                            debtEntries = uiState.debtEntries
+                        )
+                        if (affected > 0) {
+                            pendingCurrencyCode = targetCode
+                        } else {
+                            onUpdateCurrency(targetCode)
+                        }
+                    }
+                },
                 onUpdateRefundMode = onUpdateRefundMode
             )
         }
@@ -355,7 +397,19 @@ fun SettingsAndCategoriesScreen(
             )
         }
 
-        // 4. Backup, Restore & CSV Export Section
+        // 4. Auto Backup Section
+        item {
+            AutoBackupSectionCard(
+                prefs = prefs,
+                isRunningAutoBackup = uiState.isRunningAutoBackup,
+                onPickFolder = { pickAutoBackupFolderLauncher.launch(null) },
+                onToggleEnabled = onSetAutoBackupEnabled,
+                onSelectFrequency = onSetAutoBackupFrequency,
+                onRunBackupNow = onRunAutoBackupNow
+            )
+        }
+
+        // 5. Backup, Restore & CSV Export Section
         item {
             BackupAndExportSectionCard(
                 onExportJsonBackup = {
@@ -369,6 +423,46 @@ fun SettingsAndCategoriesScreen(
                 }
             )
         }
+    }
+
+    if (pendingCurrencyCode != null) {
+        val targetCode = pendingCurrencyCode!!
+        val targetCurrency = SupportedCurrencies.fromCode(targetCode)
+        val currentCurrency = SupportedCurrencies.fromCode(prefs.currencyCode)
+        val affectedCount = CurrencyChangeHelper.countAffectedEntriesForCurrency(
+            currentCurrencyCode = prefs.currencyCode,
+            targetCurrencyCode = targetCode,
+            transactions = uiState.allTransactions,
+            debtEntries = uiState.debtEntries
+        )
+        AlertDialog(
+            onDismissRequest = { pendingCurrencyCode = null },
+            title = { Text("تغيير العملة الافتراضية") },
+            text = {
+                Text(
+                    "تغيير العملة لـ ${targetCurrency.arabicName} هيخفي $affectedCount معاملة مسجلة بـ ${currentCurrency.arabicName} من الرصيد والتقارير (مش هتتمسح، وهترجع لو رجعت للعملة دي). متأكد؟"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdateCurrency(targetCode)
+                        pendingCurrencyCode = null
+                    },
+                    modifier = Modifier.testTag("confirm_currency_change_btn")
+                ) {
+                    Text("تأكيد")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingCurrencyCode = null },
+                    modifier = Modifier.testTag("cancel_currency_change_btn")
+                ) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 
     if (showCategoryModal) {
