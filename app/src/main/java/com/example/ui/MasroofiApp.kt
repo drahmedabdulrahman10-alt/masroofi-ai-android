@@ -113,8 +113,11 @@ fun MasroofiApp(
     viewModel: MasroofiViewModel
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val themeState by viewModel.themeState.collectAsStateWithLifecycle()
+    val effectiveThemePreference = themeState?.themePreference ?: uiState.preferences.themePreference
+    val effectiveColorTheme = themeState?.colorTheme ?: uiState.preferences.colorTheme
     val systemDark = isSystemInDarkTheme()
-    val isDark = when (uiState.preferences.themePreference) {
+    val isDark = when (effectiveThemePreference) {
         ThemePreference.SYSTEM -> systemDark
         ThemePreference.LIGHT -> false
         ThemePreference.DARK -> true
@@ -122,7 +125,7 @@ fun MasroofiApp(
 
     MasroofiTheme(
         darkTheme = isDark,
-        colorTheme = uiState.preferences.colorTheme
+        colorTheme = effectiveColorTheme
     ) {
         val financeColors = MasroofiFinanceTheme.colors
 

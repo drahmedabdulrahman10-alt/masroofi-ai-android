@@ -33,7 +33,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -70,7 +72,13 @@ data class QuickTransactionTemplate(
     val usageCount: Int
 )
 
+data class ThemeUiState(
+    val themePreference: ThemePreference,
+    val colorTheme: AppColorTheme
+)
+
 data class MasroofiUiState(
+    val isLoaded: Boolean = false,
     val preferences: AppPreferencesState = AppPreferencesState(),
     val categories: List<CategoryEntity> = emptyList(),
     val allTransactions: List<TransactionEntity> = emptyList(),
@@ -210,6 +218,15 @@ class MasroofiViewModel(
         )
     }
 
+    val themeState: StateFlow<ThemeUiState?> = repository.preferencesRepository.preferencesFlow
+        .map { ThemeUiState(themePreference = it.themePreference, colorTheme = it.colorTheme) }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = null
+        )
+
     /**
      * Heavy financial summaries, date range slices, history filters, and autocomplete templates
      * are computed off the Main Thread (Dispatchers.Default) and ONLY when ledger records or
@@ -315,6 +332,7 @@ class MasroofiViewModel(
         transientState
     ) { bundle, rules, keys, transient ->
         MasroofiUiState(
+            isLoaded = true,
             preferences = bundle.preferences,
             categories = bundle.categories,
             allTransactions = bundle.allTransactions,
