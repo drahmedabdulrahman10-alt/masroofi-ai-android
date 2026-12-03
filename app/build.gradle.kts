@@ -56,6 +56,17 @@ android {
         applicationIdSuffix = ".qa"
       }
     }
+    // Optimised (R8-minified, non-debuggable) build signed with the same debug keystore, so it
+    // installs as an in-place update over the debug build already on the user's phone.
+    create("fast") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("release")
+      isDebuggable = false
+      if (project.hasProperty("qaInstall")) {
+        applicationIdSuffix = ".qa"
+      }
+    }
   }
 
   compileOptions {
