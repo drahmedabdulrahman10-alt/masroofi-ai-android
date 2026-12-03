@@ -47,6 +47,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        const val SPLASH_MAX_WAIT_MS = 1500L
+        const val SPLASH_MAX_WAIT_MS = 2500L
     }
 }

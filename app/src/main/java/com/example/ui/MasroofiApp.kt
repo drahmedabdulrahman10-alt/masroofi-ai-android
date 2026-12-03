@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ import com.example.ui.screens.TransactionsScreen
 import com.example.ui.theme.MasroofiFinanceTheme
 import com.example.ui.theme.MasroofiIcons
 import com.example.ui.theme.MasroofiTheme
+import com.example.ui.viewmodel.MasroofiUiState
 import com.example.ui.viewmodel.MasroofiViewModel
 
 enum class MasroofiDestination(
@@ -127,6 +129,29 @@ fun MasroofiApp(
         darkTheme = isDark,
         colorTheme = effectiveColorTheme
     ) {
+        if (!uiState.isLoaded) {
+            // Ledger still loading (only after the splash safety cap): show a themed
+            // placeholder instead of a misleading zero balance.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            MasroofiAppContent(viewModel = viewModel, uiState = uiState)
+        }
+    }
+}
+
+@Composable
+private fun MasroofiAppContent(
+    viewModel: MasroofiViewModel,
+    uiState: MasroofiUiState
+) {
+    run {
         val financeColors = MasroofiFinanceTheme.colors
 
         var currentDestination by rememberSaveable { mutableStateOf(MasroofiDestination.HOME) }

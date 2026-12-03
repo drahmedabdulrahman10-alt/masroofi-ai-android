@@ -19,6 +19,7 @@ import com.example.data.preferences.AppColorTheme
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppPreferencesState
 import com.example.data.preferences.SecureKeyStorage
+import com.example.data.preferences.ThemeCache
 import com.example.data.preferences.ThemePreference
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.RestoreMode
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -185,7 +187,8 @@ private data class ComputedLedgerBundle(
 )
 
 class MasroofiViewModel(
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    private val themeCache: ThemeCache? = null
 ) : ViewModel() {
 
     companion object {
@@ -218,13 +221,16 @@ class MasroofiViewModel(
         )
     }
 
+    // Seeded synchronously from ThemeCache so the first frame already uses the saved theme;
+    // DataStore stays the source of truth and refreshes the cache whenever it changes.
     val themeState: StateFlow<ThemeUiState?> = repository.preferencesRepository.preferencesFlow
         .map { ThemeUiState(themePreference = it.themePreference, colorTheme = it.colorTheme) }
         .distinctUntilChanged()
+        .onEach { themeCache?.write(it.themePreference, it.colorTheme) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
-            initialValue = null
+            initialValue = themeCache?.read()?.let { (pref, color) -> ThemeUiState(pref, color) }
         )
 
     /**
@@ -1219,7 +1225,7 @@ class MasroofiViewModel(
             val db = MasroofiDatabase.getInstance(context)
             val prefsRepo = AppPreferencesRepository(context.applicationContext)
             val repository = FinanceRepository(db.dao(), prefsRepo)
-            return MasroofiViewModel(repository) as T
+            return MasroofiViewModel(repository, ThemeCache(context.applicationContext)) as T
         }
     }
 }
