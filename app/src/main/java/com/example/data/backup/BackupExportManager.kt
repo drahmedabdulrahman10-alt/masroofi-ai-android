@@ -3,7 +3,10 @@ package com.example.data.backup
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.CategoryRuleEntity
+import com.example.data.local.DebtEntryEntity
+import com.example.data.local.DebtKind
 import com.example.data.local.DefaultWallets
+import com.example.data.local.PersonEntity
 import com.example.data.local.RefundAccountingMode
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionSource
@@ -23,7 +26,9 @@ data class BackupPayload(
     val categories: List<CategoryEntity>,
     val transactions: List<TransactionEntity>,
     val budgets: List<BudgetEntity>,
-    val categoryRules: List<CategoryRuleEntity>
+    val categoryRules: List<CategoryRuleEntity>,
+    val people: List<PersonEntity> = emptyList(),
+    val debtEntries: List<DebtEntryEntity> = emptyList()
 )
 
 data class BackupValidationPreview(
@@ -33,6 +38,8 @@ data class BackupValidationPreview(
     val categoriesCount: Int = 0,
     val transactionsCount: Int = 0,
     val budgetsCount: Int = 0,
+    val peopleCount: Int = 0,
+    val debtEntriesCount: Int = 0,
     val currencyCode: String = "EGP",
     val openingBalanceMinorUnits: Long = 0L
 )
@@ -56,6 +63,8 @@ object BackupExportManager {
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
         categoryRules: List<CategoryRuleEntity>,
+        people: List<PersonEntity> = emptyList(),
+        debtEntries: List<DebtEntryEntity> = emptyList(),
         nowMillis: Long = System.currentTimeMillis()
     ): String {
         val buffer = Buffer()
@@ -66,7 +75,7 @@ object BackupExportManager {
 
         writer.beginObject()
         writer.name("format").value(BACKUP_FORMAT_ID)
-        writer.name("schemaVersion").value(2)
+        writer.name("schemaVersion").value(3)
         writer.name("exportedAtMillis").value(nowMillis)
 
         writer.name("settings").beginObject()
@@ -135,6 +144,39 @@ object BackupExportManager {
         }
         writer.endArray()
 
+        writer.name("people").beginArray()
+        for (p in people) {
+            writer.beginObject()
+            writer.name("id").value(p.id)
+            writer.name("name").value(p.name)
+            writer.name("phone").value(p.phone)
+            writer.name("notes").value(p.notes)
+            writer.name("isArchived").value(p.isArchived)
+            writer.name("createdAt").value(p.createdAt)
+            writer.name("updatedAt").value(p.updatedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
+        writer.name("debtEntries").beginArray()
+        for (d in debtEntries) {
+            writer.beginObject()
+            writer.name("id").value(d.id)
+            writer.name("personId").value(d.personId)
+            writer.name("kind").value(d.kind.name)
+            writer.name("amountMinorUnits").value(d.amountMinorUnits)
+            writer.name("currencyCode").value(d.currencyCode)
+            writer.name("entryDate").value(d.entryDate)
+            writer.name("walletId").value(d.walletId)
+            writer.name("note").value(d.note)
+            writer.name("affectsBalance").value(d.affectsBalance)
+            writer.name("dueDate").value(d.dueDate)
+            writer.name("createdAt").value(d.createdAt)
+            writer.name("updatedAt").value(d.updatedAt)
+            writer.endObject()
+        }
+        writer.endArray()
+
         writer.endObject()
         writer.close()
         return buffer.readUtf8()
@@ -167,6 +209,8 @@ object BackupExportManager {
             val rawTransactions = mutableListOf<TransactionEntity>()
             val rawBudgets = mutableListOf<BudgetEntity>()
             val rawRules = mutableListOf<CategoryRuleEntity>()
+            val people = mutableListOf<PersonEntity>()
+            val rawDebtEntries = mutableListOf<DebtEntryEntity>()
 
             reader.beginObject()
             while (reader.hasNext()) {
@@ -391,6 +435,120 @@ object BackupExportManager {
                         }
                         reader.endArray()
                     }
+                    "people" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            var id = ""
+                            var name = ""
+                            var phone = ""
+                            var notes = ""
+                            var isArchived = false
+                            var createdAt = -1L
+                            var updatedAt = -1L
+
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                when (reader.nextName()) {
+                                    "id" -> id = readStringOrEmpty(reader).trim()
+                                    "name" -> name = readStringOrEmpty(reader).trim()
+                                    "phone" -> phone = readNullableString(reader).orEmpty().trim()
+                                    "notes" -> notes = readNullableString(reader).orEmpty()
+                                    "isArchived" -> isArchived = reader.nextBoolean()
+                                    "createdAt" -> createdAt = reader.nextLong()
+                                    "updatedAt" -> updatedAt = reader.nextLong()
+                                    else -> reader.skipValue()
+                                }
+                            }
+                            reader.endObject()
+
+                            if (id.isEmpty() || name.isEmpty()) {
+                                return BackupValidationPreview(
+                                    isValid = false,
+                                    errorMessage = "يوجد شخص بدون معرّف أو اسم صالح في ملف النسخة الاحتياطية."
+                                )
+                            }
+                            val fallbackNow = exportedAt
+                            people.add(
+                                PersonEntity(
+                                    id = id,
+                                    name = name,
+                                    phone = phone,
+                                    notes = notes,
+                                    isArchived = isArchived,
+                                    createdAt = if (createdAt > 0L) createdAt else fallbackNow,
+                                    updatedAt = if (updatedAt > 0L) updatedAt else if (createdAt > 0L) createdAt else fallbackNow
+                                )
+                            )
+                        }
+                        reader.endArray()
+                    }
+                    "debtEntries" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            var id = ""
+                            var personId = ""
+                            var kindStr = ""
+                            var amountMinor = -1L
+                            var entryCurrency = currencyCode
+                            var entryDate = -1L
+                            var walletId = DefaultWallets.CASH
+                            var note = ""
+                            var affectsBalance = true
+                            var dueDate: Long? = null
+                            var createdAt = -1L
+                            var updatedAt = -1L
+
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                when (reader.nextName()) {
+                                    "id" -> id = readStringOrEmpty(reader).trim()
+                                    "personId" -> personId = readStringOrEmpty(reader).trim()
+                                    "kind" -> kindStr = readStringOrEmpty(reader).trim()
+                                    "amountMinorUnits" -> amountMinor = reader.nextLong()
+                                    "currencyCode" -> entryCurrency = readStringOrEmpty(reader).ifBlank { currencyCode }
+                                    "entryDate" -> entryDate = reader.nextLong()
+                                    "walletId" -> walletId = DefaultWallets.fromId(readNullableString(reader)).id
+                                    "note" -> note = readNullableString(reader).orEmpty()
+                                    "affectsBalance" -> affectsBalance = reader.nextBoolean()
+                                    "dueDate" -> dueDate = readNullableLong(reader)
+                                    "createdAt" -> createdAt = reader.nextLong()
+                                    "updatedAt" -> updatedAt = reader.nextLong()
+                                    else -> reader.skipValue()
+                                }
+                            }
+                            reader.endObject()
+
+                            if (id.isEmpty() || personId.isEmpty() || amountMinor <= 0L || entryDate <= 0L) {
+                                return BackupValidationPreview(
+                                    isValid = false,
+                                    errorMessage = "يوجد سجل مديونية غير صالح أو بمبلغ صفري/سالب في ملف النسخة الاحتياطية."
+                                )
+                            }
+                            val kind = runCatching { DebtKind.valueOf(kindStr) }.getOrNull()
+                                ?: return BackupValidationPreview(
+                                    isValid = false,
+                                    errorMessage = "نوع سجل مديونية غير صالح ($kindStr) في النسخة الاحتياطية."
+                                )
+
+                            rawDebtEntries.add(
+                                DebtEntryEntity(
+                                    id = id,
+                                    personId = personId,
+                                    kind = kind,
+                                    amountMinorUnits = amountMinor,
+                                    currencyCode = entryCurrency,
+                                    entryDate = entryDate,
+                                    walletId = walletId,
+                                    note = note,
+                                    affectsBalance = affectsBalance,
+                                    dueDate = dueDate,
+                                    createdAt = if (createdAt > 0L) createdAt else entryDate,
+                                    updatedAt = if (updatedAt > 0L) updatedAt else entryDate
+                                )
+                            )
+                        }
+                        reader.endArray()
+                    }
                     else -> reader.skipValue()
                 }
             }
@@ -400,6 +558,20 @@ object BackupExportManager {
                 return BackupValidationPreview(
                     isValid = false,
                     errorMessage = "ملف غير مدعوم. يرجى اختيار ملف نسخة احتياطية صالح من تطبيق مصروفي."
+                )
+            }
+            if (schemaVersion !in 1..3) {
+                return BackupValidationPreview(
+                    isValid = false,
+                    errorMessage = "إصدار ملف النسخة الاحتياطية ($schemaVersion) غير مدعوم."
+                )
+            }
+
+            val personIds = people.map { it.id }.toSet()
+            if (rawDebtEntries.any { !personIds.contains(it.personId) }) {
+                return BackupValidationPreview(
+                    isValid = false,
+                    errorMessage = "يوجد سجل مديونية مرتبط بشخص غير موجود في ملف النسخة الاحتياطية."
                 )
             }
 
@@ -422,7 +594,9 @@ object BackupExportManager {
                 categories = categories,
                 transactions = safeTransactions,
                 budgets = safeBudgets,
-                categoryRules = safeRules
+                categoryRules = safeRules,
+                people = people,
+                debtEntries = rawDebtEntries
             )
 
             BackupValidationPreview(
@@ -431,6 +605,8 @@ object BackupExportManager {
                 categoriesCount = categories.size,
                 transactionsCount = safeTransactions.size,
                 budgetsCount = safeBudgets.size,
+                peopleCount = people.size,
+                debtEntriesCount = rawDebtEntries.size,
                 currencyCode = currencyCode,
                 openingBalanceMinorUnits = openingBalance
             )
@@ -449,6 +625,21 @@ object BackupExportManager {
                 null
             }
             JsonReader.Token.STRING -> reader.nextString()
+            else -> {
+                reader.skipValue()
+                null
+            }
+        }
+    }
+
+    private fun readNullableLong(reader: JsonReader): Long? {
+        return when (reader.peek()) {
+            JsonReader.Token.NULL -> {
+                reader.nextNull<Unit>()
+                null
+            }
+            JsonReader.Token.NUMBER -> reader.nextLong()
+            JsonReader.Token.STRING -> reader.nextString().trim().toLongOrNull()
             else -> {
                 reader.skipValue()
                 null

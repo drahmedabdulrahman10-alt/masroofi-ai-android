@@ -149,14 +149,72 @@ interface MasroofiDao {
     @Query("DELETE FROM categories")
     suspend fun deleteAllCategories()
 
+    // --- People & Debt Entries (ليا وعليا) ---
+    @Query("SELECT * FROM people ORDER BY isArchived ASC, name COLLATE NOCASE ASC, createdAt ASC")
+    fun observeAllPeople(): Flow<List<PersonEntity>>
+
+    @Query("SELECT * FROM people ORDER BY createdAt ASC")
+    suspend fun getAllPeople(): List<PersonEntity>
+
+    @Query("SELECT * FROM people WHERE id = :personId LIMIT 1")
+    suspend fun getPersonById(personId: String): PersonEntity?
+
+    /**
+     * Uses @Upsert (INSERT ... ON CONFLICT DO UPDATE) rather than OnConflictStrategy.REPLACE
+     * so updating or merging a PersonEntity NEVER deletes the parent row or triggers
+     * ForeignKey.CASCADE on linked debt_entries.
+     */
+    @Upsert
+    suspend fun upsertPerson(person: PersonEntity)
+
+    @Upsert
+    suspend fun upsertPeople(people: List<PersonEntity>)
+
+    @Query("DELETE FROM people WHERE id = :personId")
+    suspend fun deletePersonById(personId: String)
+
+    @Query("DELETE FROM people")
+    suspend fun deleteAllPeople()
+
+    @Query("SELECT * FROM debt_entries ORDER BY entryDate DESC, createdAt DESC")
+    fun observeAllDebtEntries(): Flow<List<DebtEntryEntity>>
+
+    @Query("SELECT * FROM debt_entries ORDER BY entryDate DESC, createdAt DESC")
+    suspend fun getAllDebtEntries(): List<DebtEntryEntity>
+
+    @Query("SELECT * FROM debt_entries WHERE personId = :personId ORDER BY entryDate DESC, createdAt DESC")
+    fun observeDebtEntriesForPerson(personId: String): Flow<List<DebtEntryEntity>>
+
+    @Query("SELECT * FROM debt_entries WHERE personId = :personId ORDER BY entryDate DESC, createdAt DESC")
+    suspend fun getDebtEntriesForPerson(personId: String): List<DebtEntryEntity>
+
+    @Query("SELECT * FROM debt_entries WHERE id = :entryId LIMIT 1")
+    suspend fun getDebtEntryById(entryId: String): DebtEntryEntity?
+
+    @Upsert
+    suspend fun upsertDebtEntry(entry: DebtEntryEntity)
+
+    @Upsert
+    suspend fun upsertDebtEntries(entries: List<DebtEntryEntity>)
+
+    @Query("DELETE FROM debt_entries WHERE id = :entryId")
+    suspend fun deleteDebtEntryById(entryId: String)
+
+    @Query("DELETE FROM debt_entries")
+    suspend fun deleteAllDebtEntries()
+
     // --- Backup Restore Transactions ---
     @Transaction
     suspend fun replaceAllDataTransaction(
         categories: List<CategoryEntity>,
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
-        rules: List<CategoryRuleEntity>
+        rules: List<CategoryRuleEntity>,
+        people: List<PersonEntity> = emptyList(),
+        debtEntries: List<DebtEntryEntity> = emptyList()
     ) {
+        deleteAllDebtEntries()
+        deleteAllPeople()
         deleteAllTransactions()
         deleteAllBudgets()
         deleteAllCategoryRules()
@@ -165,6 +223,8 @@ interface MasroofiDao {
         upsertTransactions(transactions)
         upsertBudgets(budgets)
         upsertCategoryRules(rules)
+        upsertPeople(people)
+        upsertDebtEntries(debtEntries)
     }
 
     @Transaction
@@ -172,11 +232,15 @@ interface MasroofiDao {
         categories: List<CategoryEntity>,
         transactions: List<TransactionEntity>,
         budgets: List<BudgetEntity>,
-        rules: List<CategoryRuleEntity>
+        rules: List<CategoryRuleEntity>,
+        people: List<PersonEntity> = emptyList(),
+        debtEntries: List<DebtEntryEntity> = emptyList()
     ) {
         upsertCategories(categories)
         upsertTransactions(transactions)
         upsertBudgets(budgets)
         upsertCategoryRules(rules)
+        upsertPeople(people)
+        upsertDebtEntries(debtEntries)
     }
 }

@@ -13,9 +13,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CategoryEntity::class,
         TransactionEntity::class,
         BudgetEntity::class,
-        CategoryRuleEntity::class
+        CategoryRuleEntity::class,
+        PersonEntity::class,
+        DebtEntryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(RoomConverters::class)
@@ -46,6 +48,29 @@ abstract class MasroofiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `people` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `phone` TEXT NOT NULL, `notes` TEXT NOT NULL, `isArchived` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_people_name` ON `people` (`name`)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `debt_entries` (`id` TEXT NOT NULL, `personId` TEXT NOT NULL, `kind` TEXT NOT NULL, `amountMinorUnits` INTEGER NOT NULL, `currencyCode` TEXT NOT NULL, `entryDate` INTEGER NOT NULL, `walletId` TEXT NOT NULL, `note` TEXT NOT NULL, `affectsBalance` INTEGER NOT NULL, `dueDate` INTEGER, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_debt_entries_personId` ON `debt_entries` (`personId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_debt_entries_entryDate` ON `debt_entries` (`entryDate`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_debt_entries_walletId` ON `debt_entries` (`walletId`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): MasroofiDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: buildDatabase(context.applicationContext).also { INSTANCE = it }
@@ -58,7 +83,7 @@ abstract class MasroofiDatabase : RoomDatabase() {
                 MasroofiDatabase::class.java,
                 "masroofi_finance.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
         }
     }

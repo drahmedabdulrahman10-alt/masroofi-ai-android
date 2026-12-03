@@ -60,6 +60,15 @@ class RoomConverters {
     @TypeConverter
     fun toTransactionSource(value: String): TransactionSource =
         runCatching { TransactionSource.valueOf(value) }.getOrDefault(TransactionSource.MANUAL)
+
+    @TypeConverter
+    fun fromDebtKind(value: DebtKind): String = value.name
+
+    @TypeConverter
+    fun toDebtKind(value: String): DebtKind =
+        runCatching { DebtKind.valueOf(value.trim()) }.getOrElse { cause ->
+            throw IllegalArgumentException("Unknown DebtKind value in database: '$value'", cause)
+        }
 }
 
 @Entity(

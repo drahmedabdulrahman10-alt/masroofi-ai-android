@@ -2,6 +2,10 @@ package com.example.domain
 
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
+import com.example.data.local.DebtEntryEntity
+import com.example.data.local.DebtKind
+import com.example.data.local.DefaultWallets
+import com.example.data.local.PersonEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
 import java.time.Instant
@@ -81,6 +85,31 @@ data class FinancialSummary(
     val foreignCurrencyCount: Int = 0
 )
 
+data class PersonDebtBalance(
+    val person: PersonEntity,
+    val currencyCode: String,
+    val lentMinorUnits: Long,
+    val repaidToMeMinorUnits: Long,
+    val borrowedMinorUnits: Long,
+    val iRepaidMinorUnits: Long,
+    val owedToMeMinorUnits: Long,
+    val iOweMinorUnits: Long,
+    val netMinorUnits: Long,
+    val entryCount: Int,
+    val foreignCurrencyEntryCount: Int = 0,
+    val nearestDueDateMillis: Long? = null,
+    val lastActivityMillis: Long? = null
+)
+
+data class DebtSummary(
+    val currencyCode: String = "EGP",
+    val totalOwedToMeMinorUnits: Long = 0L,
+    val totalIOweMinorUnits: Long = 0L,
+    val netOverallMinorUnits: Long = 0L,
+    val personBalances: List<PersonDebtBalance> = emptyList(),
+    val foreignCurrencyEntryCount: Int = 0
+)
+
 /**
  * Pure, deterministic financial calculator for Masroofi AI.
  * Never fabricates numbers, protects against division by zero, preserves strict accounting
@@ -128,9 +157,119 @@ object FinancialCalculator {
         return calculateTotalIncome(transactions) - calculateTotalExpenses(transactions)
     }
 
+    fun debtEntryCashDelta(entry: DebtEntryEntity): Long {
+        if (!entry.affectsBalance) return 0L
+        return when (entry.kind) {
+            DebtKind.LENT -> -entry.amountMinorUnits
+            DebtKind.REPAID_TO_ME -> entry.amountMinorUnits
+            DebtKind.BORROWED -> entry.amountMinorUnits
+            DebtKind.I_REPAID -> -entry.amountMinorUnits
+        }
+    }
+
+    fun calculateDebtCashEffect(
+        debtEntries: List<DebtEntryEntity>,
+        activeCurrencyCode: String? = null,
+        walletFilter: String = DefaultWallets.ALL
+    ): Long {
+        val filterByWallet = walletFilter.isNotBlank() &&
+            !walletFilter.equals(DefaultWallets.ALL, ignoreCase = true)
+        return debtEntries
+            .asSequence()
+            .filter { it.affectsBalance }
+            .filter { entry ->
+                activeCurrencyCode == null ||
+                    entry.currencyCode.equals(activeCurrencyCode, ignoreCase = true)
+            }
+            .filter { entry ->
+                !filterByWallet || entry.walletId.equals(walletFilter, ignoreCase = true)
+            }
+            .sumOf { debtEntryCashDelta(it) }
+    }
+
+    fun calculatePersonDebtBalance(
+        person: PersonEntity,
+        entries: List<DebtEntryEntity>,
+        activeCurrencyCode: String = "EGP"
+    ): PersonDebtBalance {
+        val matching = entries.filter {
+            it.currencyCode.equals(activeCurrencyCode, ignoreCase = true)
+        }
+        val foreignCount = entries.size - matching.size
+
+        var lent = 0L
+        var repaidToMe = 0L
+        var borrowed = 0L
+        var iRepaid = 0L
+        for (entry in matching) {
+            when (entry.kind) {
+                DebtKind.LENT -> lent += entry.amountMinorUnits
+                DebtKind.REPAID_TO_ME -> repaidToMe += entry.amountMinorUnits
+                DebtKind.BORROWED -> borrowed += entry.amountMinorUnits
+                DebtKind.I_REPAID -> iRepaid += entry.amountMinorUnits
+            }
+        }
+
+        val owedToMe = lent - repaidToMe
+        val iOwe = borrowed - iRepaid
+        val net = owedToMe - iOwe
+        val nearestDueDate = if (net != 0L) {
+            matching.mapNotNull { it.dueDate }.minOrNull()
+        } else {
+            null
+        }
+        val lastActivity = matching.maxOfOrNull { it.entryDate }
+
+        return PersonDebtBalance(
+            person = person,
+            currencyCode = activeCurrencyCode,
+            lentMinorUnits = lent,
+            repaidToMeMinorUnits = repaidToMe,
+            borrowedMinorUnits = borrowed,
+            iRepaidMinorUnits = iRepaid,
+            owedToMeMinorUnits = owedToMe,
+            iOweMinorUnits = iOwe,
+            netMinorUnits = net,
+            entryCount = matching.size,
+            foreignCurrencyEntryCount = foreignCount,
+            nearestDueDateMillis = nearestDueDate,
+            lastActivityMillis = lastActivity
+        )
+    }
+
+    fun buildDebtSummary(
+        people: List<PersonEntity>,
+        debtEntries: List<DebtEntryEntity>,
+        activeCurrencyCode: String = "EGP"
+    ): DebtSummary {
+        val entriesByPerson = debtEntries.groupBy { it.personId }
+        val balances = people.map { person ->
+            calculatePersonDebtBalance(
+                person = person,
+                entries = entriesByPerson[person.id].orEmpty(),
+                activeCurrencyCode = activeCurrencyCode
+            )
+        }
+        val totalOwedToMe = balances.sumOf { it.netMinorUnits.coerceAtLeast(0L) }
+        val totalIOwe = balances.sumOf { (-it.netMinorUnits).coerceAtLeast(0L) }
+        val totalForeign = debtEntries.count {
+            !it.currencyCode.equals(activeCurrencyCode, ignoreCase = true)
+        }
+
+        return DebtSummary(
+            currencyCode = activeCurrencyCode,
+            totalOwedToMeMinorUnits = totalOwedToMe,
+            totalIOweMinorUnits = totalIOwe,
+            netOverallMinorUnits = totalOwedToMe - totalIOwe,
+            personBalances = balances,
+            foreignCurrencyEntryCount = totalForeign
+        )
+    }
+
     fun calculateCurrentBalance(
         openingBalanceMinorUnits: Long,
-        allSavedTransactions: List<TransactionEntity>
+        allSavedTransactions: List<TransactionEntity>,
+        debtEntries: List<DebtEntryEntity> = emptyList()
     ): Long {
         val netFlow = allSavedTransactions.sumOf { tx ->
             when (tx.type) {
@@ -138,7 +277,8 @@ object FinancialCalculator {
                 TransactionType.EXPENSE -> -tx.amountMinorUnits
             }
         }
-        return openingBalanceMinorUnits + netFlow
+        val debtFlow = calculateDebtCashEffect(debtEntries)
+        return openingBalanceMinorUnits + netFlow + debtFlow
     }
 
     /**
@@ -362,7 +502,8 @@ object FinancialCalculator {
         activeCurrencyCode: String = "EGP",
         budgetTargetYearMonth: String? = null,
         includeBudgets: Boolean = true,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        debtEntries: List<DebtEntryEntity> = emptyList()
     ): FinancialSummary {
         val categoriesMap = categories.associateBy { it.id }
 
@@ -389,9 +530,17 @@ object FinancialCalculator {
             it.currencyCode.equals(activeCurrencyCode, ignoreCase = true)
         }
 
+        val matchingDebtEntries = debtEntries.filter {
+            it.currencyCode.equals(activeCurrencyCode, ignoreCase = true)
+        }
+
         val allTimeIncome = calculateTotalIncome(effectiveAllTxs)
         val allTimeExpense = calculateTotalExpenses(effectiveAllTxs)
-        val currentBalance = calculateCurrentBalance(openingBalanceMinorUnits, effectiveAllTxs)
+        val currentBalance = calculateCurrentBalance(
+            openingBalanceMinorUnits = openingBalanceMinorUnits,
+            allSavedTransactions = effectiveAllTxs,
+            debtEntries = matchingDebtEntries
+        )
 
         val periodIncome = calculateTotalIncome(effectivePeriodTxs)
         val periodExpense = calculateTotalExpenses(effectivePeriodTxs)

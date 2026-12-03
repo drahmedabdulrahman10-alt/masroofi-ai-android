@@ -9,8 +9,11 @@ import com.example.data.backup.BackupValidationPreview
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.CategoryRuleEntity
+import com.example.data.local.DebtEntryEntity
+import com.example.data.local.DebtKind
 import com.example.data.local.DefaultWallets
 import com.example.data.local.MasroofiDatabase
+import com.example.data.local.PersonEntity
 import com.example.data.local.RefundAccountingMode
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionType
@@ -23,6 +26,7 @@ import com.example.data.preferences.ThemeCache
 import com.example.data.preferences.ThemePreference
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.RestoreMode
+import com.example.domain.DebtSummary
 import com.example.domain.FinancialCalculator
 import com.example.domain.FinancialSummary
 import com.example.domain.MoneyUtils
@@ -88,6 +92,9 @@ data class MasroofiUiState(
     val allTransactions: List<TransactionEntity> = emptyList(),
     val allBudgets: List<BudgetEntity> = emptyList(),
     val categoryRules: List<CategoryRuleEntity> = emptyList(),
+    val people: List<PersonEntity> = emptyList(),
+    val debtEntries: List<DebtEntryEntity> = emptyList(),
+    val debtSummary: DebtSummary = DebtSummary(),
     val quickTemplates: List<QuickTransactionTemplate> = emptyList(),
     val selectedHomeYearMonth: String = MoneyUtils.currentYearMonth(),
     val selectedHomeWalletFilter: String = DefaultWallets.ALL,
@@ -175,11 +182,22 @@ private data class KeyMetadataState(
     val hasOpenRouterKey: Boolean = false
 )
 
+private data class RawLedgerInputs(
+    val categories: List<CategoryEntity>,
+    val transactions: List<TransactionEntity>,
+    val budgets: List<BudgetEntity>,
+    val people: List<PersonEntity>,
+    val debtEntries: List<DebtEntryEntity>
+)
+
 private data class ComputedLedgerBundle(
     val preferences: AppPreferencesState,
     val categories: List<CategoryEntity>,
     val allTransactions: List<TransactionEntity>,
     val allBudgets: List<BudgetEntity>,
+    val people: List<PersonEntity>,
+    val debtEntries: List<DebtEntryEntity>,
+    val debtSummary: DebtSummary,
     val filterState: AnalyticsFilterState,
     val homeSummary: FinancialSummary,
     val reportSummary: FinancialSummary,
@@ -235,24 +253,49 @@ class MasroofiViewModel(
             initialValue = themeCache?.read()?.let { (pref, color) -> ThemeUiState(pref, color) }
         )
 
+    private val coreLedgerInputsFlow = combine(
+        repository.allCategoriesFlow,
+        repository.allTransactionsFlow,
+        repository.allBudgetsFlow,
+        repository.allPeopleFlow,
+        repository.allDebtEntriesFlow
+    ) { categories, transactions, budgets, people, debtEntries ->
+        RawLedgerInputs(
+            categories = categories,
+            transactions = transactions,
+            budgets = budgets,
+            people = people,
+            debtEntries = debtEntries
+        )
+    }
+
     /**
-     * Heavy financial summaries, date range slices, history filters, and autocomplete templates
-     * are computed off the Main Thread (Dispatchers.Default) and ONLY when ledger records or
+     * Heavy financial summaries, date range slices, history filters, debt summaries, and autocomplete
+     * templates are computed off the Main Thread (Dispatchers.Default) and ONLY when ledger records or
      * analytics filters change — never on AI text keystrokes or transient UI interactions!
      */
     private val computedLedgerFlow = combine(
         repository.preferencesRepository.preferencesFlow,
-        repository.allCategoriesFlow,
-        repository.allTransactionsFlow,
-        repository.allBudgetsFlow,
+        coreLedgerInputsFlow,
         analyticsFilterState
-    ) { prefs, categories, transactions, budgets, filters ->
+    ) { prefs, raw, filters ->
+        val categories = raw.categories
+        val transactions = raw.transactions
+        val budgets = raw.budgets
+        val people = raw.people
+        val debtEntries = raw.debtEntries
+
         val homeYearMonth = filters.selectedHomeYearMonth
         val walletFilter = filters.selectedHomeWalletFilter
         val walletScopedTransactions = if (walletFilter == DefaultWallets.ALL) {
             transactions
         } else {
             transactions.filter { it.walletId.equals(walletFilter, ignoreCase = true) }
+        }
+        val walletScopedDebtEntries = if (walletFilter == DefaultWallets.ALL) {
+            debtEntries
+        } else {
+            debtEntries.filter { it.walletId.equals(walletFilter, ignoreCase = true) }
         }
         val effectiveOpeningMinor = if (walletFilter == DefaultWallets.ALL) {
             prefs.openingBalanceMinorUnits
@@ -278,7 +321,8 @@ class MasroofiViewModel(
             monthBudgets = homeBudgets,
             activeCurrencyCode = prefs.currencyCode,
             budgetTargetYearMonth = homeYearMonth,
-            includeBudgets = walletFilter == DefaultWallets.ALL
+            includeBudgets = walletFilter == DefaultWallets.ALL,
+            debtEntries = walletScopedDebtEntries
         )
 
         val (reportStart, reportEnd, prevReportRange) = resolveReportPeriodBounds(
@@ -313,7 +357,14 @@ class MasroofiViewModel(
             monthBudgets = reportBudgets,
             activeCurrencyCode = prefs.currencyCode,
             budgetTargetYearMonth = if (isSingleMonthReport) reportYearMonth else null,
-            includeBudgets = isSingleMonthReport
+            includeBudgets = isSingleMonthReport,
+            debtEntries = debtEntries
+        )
+
+        val debtSummary = FinancialCalculator.buildDebtSummary(
+            people = people,
+            debtEntries = debtEntries,
+            activeCurrencyCode = prefs.currencyCode
         )
 
         val filteredHistory = applyHistoryFilters(transactions, filters.historyFilter)
@@ -324,6 +375,9 @@ class MasroofiViewModel(
             categories = categories,
             allTransactions = transactions,
             allBudgets = budgets,
+            people = people,
+            debtEntries = debtEntries,
+            debtSummary = debtSummary,
             filterState = filters,
             homeSummary = homeSummary,
             reportSummary = reportSummary,
@@ -346,6 +400,9 @@ class MasroofiViewModel(
             allTransactions = bundle.allTransactions,
             allBudgets = bundle.allBudgets,
             categoryRules = rules,
+            people = bundle.people,
+            debtEntries = bundle.debtEntries,
+            debtSummary = bundle.debtSummary,
             quickTemplates = bundle.quickTemplates,
             selectedHomeYearMonth = bundle.filterState.selectedHomeYearMonth,
             selectedHomeWalletFilter = bundle.filterState.selectedHomeWalletFilter,
@@ -778,6 +835,294 @@ class MasroofiViewModel(
         viewModelScope.launch {
             repository.deleteBudget(budgetId)
             showSnackbar("تم حذف الميزانية")
+        }
+    }
+
+    // --- People & Debts (ليا وعليا) ---
+
+    fun savePerson(
+        existingId: String? = null,
+        name: String,
+        phone: String = "",
+        notes: String = "",
+        isArchived: Boolean = false,
+        onSuccess: (PersonEntity) -> Unit = {}
+    ) {
+        if (name.isBlank()) {
+            showSnackbar("يرجى إدخال اسم الشخص")
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.savePerson(
+                existingId = existingId,
+                name = name,
+                phone = phone,
+                notes = notes,
+                isArchived = isArchived
+            )
+            res.fold(
+                onSuccess = { person ->
+                    showSnackbar(if (existingId != null) "تم تحديث بيانات الشخص بنجاح" else "تمت إضافة الشخص بنجاح")
+                    onSuccess(person)
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر حفظ بيانات الشخص")
+                }
+            )
+        }
+    }
+
+    fun archivePerson(personId: String, archived: Boolean = true) {
+        viewModelScope.launch {
+            val res = repository.archivePerson(personId, archived)
+            res.fold(
+                onSuccess = {
+                    showSnackbar(if (archived) "تمت أرشفة الحساب" else "تمت استعادة الحساب")
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر تحديث حالة الحساب")
+                }
+            )
+        }
+    }
+
+    fun deletePerson(personId: String) {
+        viewModelScope.launch {
+            val deleted = repository.deletePerson(personId)
+            if (deleted != null) {
+                showSnackbar("تم حذف (${deleted.name}) وجميع السجلات المرتبطة به")
+            } else {
+                showSnackbar("تعذر العثور على الشخص")
+            }
+        }
+    }
+
+    fun addDebtEntry(
+        personId: String,
+        kind: DebtKind,
+        amountMinorUnits: Long,
+        entryDate: Long = System.currentTimeMillis(),
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueDate: Long? = null,
+        currencyCode: String? = null,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        if (amountMinorUnits <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        viewModelScope.launch {
+            val effectiveCurrency = currencyCode ?: uiState.value.preferences.currencyCode
+            val res = repository.addDebtEntry(
+                personId = personId,
+                kind = kind,
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = effectiveCurrency,
+                entryDate = entryDate,
+                walletId = walletId,
+                note = note,
+                affectsBalance = affectsBalance,
+                dueDate = dueDate
+            )
+            res.fold(
+                onSuccess = { entry ->
+                    showSnackbar("تم حفظ سجل (${kind.arabicLabel}) بنجاح")
+                    onSuccess(entry)
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر حفظ سجل المديونية")
+                }
+            )
+        }
+    }
+
+    fun addDebtEntry(
+        personId: String,
+        kind: DebtKind,
+        amountText: String,
+        isoDate: String = MoneyUtils.todayIsoDate(),
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueIsoDate: String? = null,
+        currencyCode: String? = null,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        val minorUnits = MoneyUtils.parseAmountToMinorUnits(amountText)
+        if (minorUnits == null || minorUnits <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        val entryDateMillis = MoneyUtils.isoDateToEpochMillis(isoDate)
+        if (entryDateMillis == null) {
+            showSnackbar("تاريخ غير صالح، يرجى استخدام الصيغة YYYY-MM-DD")
+            return
+        }
+        val dueDateMillis = if (!dueIsoDate.isNullOrBlank()) {
+            MoneyUtils.isoDateToEpochMillis(dueIsoDate) ?: run {
+                showSnackbar("تاريخ الاستحقاق غير صالح، يرجى استخدام الصيغة YYYY-MM-DD")
+                return
+            }
+        } else {
+            null
+        }
+        addDebtEntry(
+            personId = personId,
+            kind = kind,
+            amountMinorUnits = minorUnits,
+            entryDate = entryDateMillis,
+            walletId = walletId,
+            note = note,
+            affectsBalance = affectsBalance,
+            dueDate = dueDateMillis,
+            currencyCode = currencyCode,
+            onSuccess = onSuccess
+        )
+    }
+
+    fun updateDebtEntry(
+        entry: DebtEntryEntity,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        if (entry.amountMinorUnits <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.updateDebtEntry(entry)
+            res.fold(
+                onSuccess = { updated ->
+                    showSnackbar("تم تحديث سجل المديونية بنجاح")
+                    onSuccess(updated)
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر تحديث سجل المديونية")
+                }
+            )
+        }
+    }
+
+    fun updateDebtEntry(
+        entryId: String,
+        kind: DebtKind,
+        amountMinorUnits: Long,
+        entryDate: Long,
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueDate: Long? = null,
+        currencyCode: String? = null,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        if (amountMinorUnits <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        viewModelScope.launch {
+            val res = repository.updateDebtEntry(
+                entryId = entryId,
+                kind = kind,
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = currencyCode,
+                entryDate = entryDate,
+                walletId = walletId,
+                note = note,
+                affectsBalance = affectsBalance,
+                dueDate = dueDate
+            )
+            res.fold(
+                onSuccess = { updated ->
+                    showSnackbar("تم تحديث سجل المديونية بنجاح")
+                    onSuccess(updated)
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر تحديث سجل المديونية")
+                }
+            )
+        }
+    }
+
+    fun updateDebtEntry(
+        entryId: String,
+        kind: DebtKind,
+        amountText: String,
+        isoDate: String,
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueIsoDate: String? = null,
+        currencyCode: String? = null,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        val minorUnits = MoneyUtils.parseAmountToMinorUnits(amountText)
+        if (minorUnits == null || minorUnits <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        val entryDateMillis = MoneyUtils.isoDateToEpochMillis(isoDate)
+        if (entryDateMillis == null) {
+            showSnackbar("تاريخ غير صالح، يرجى استخدام الصيغة YYYY-MM-DD")
+            return
+        }
+        val dueDateMillis = if (!dueIsoDate.isNullOrBlank()) {
+            MoneyUtils.isoDateToEpochMillis(dueIsoDate) ?: run {
+                showSnackbar("تاريخ الاستحقاق غير صالح، يرجى استخدام الصيغة YYYY-MM-DD")
+                return
+            }
+        } else {
+            null
+        }
+        updateDebtEntry(
+            entryId = entryId,
+            kind = kind,
+            amountMinorUnits = minorUnits,
+            entryDate = entryDateMillis,
+            walletId = walletId,
+            note = note,
+            affectsBalance = affectsBalance,
+            dueDate = dueDateMillis,
+            currencyCode = currencyCode,
+            onSuccess = onSuccess
+        )
+    }
+
+    fun deleteDebtEntry(entryId: String) {
+        viewModelScope.launch {
+            val deleted = repository.deleteDebtEntry(entryId)
+            if (deleted != null) {
+                showSnackbar("تم حذف سجل المديونية")
+            } else {
+                showSnackbar("تعذر العثور على سجل المديونية")
+            }
+        }
+    }
+
+    fun settlePerson(
+        personId: String,
+        walletId: String = DefaultWallets.CASH,
+        affectsBalance: Boolean = true,
+        currencyCode: String? = null,
+        onSuccess: (DebtEntryEntity) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val effectiveCurrency = currencyCode ?: uiState.value.preferences.currencyCode
+            val res = repository.settlePerson(
+                personId = personId,
+                currencyCode = effectiveCurrency,
+                walletId = walletId,
+                affectsBalance = affectsBalance
+            )
+            res.fold(
+                onSuccess = { entry ->
+                    showSnackbar("تمت تسوية الحساب بنجاح")
+                    onSuccess(entry)
+                },
+                onFailure = { err ->
+                    showSnackbar(err.message ?: "تعذر تسوية الحساب")
+                }
+            )
         }
     }
 

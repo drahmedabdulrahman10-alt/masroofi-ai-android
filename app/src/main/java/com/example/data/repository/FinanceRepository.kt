@@ -5,15 +5,19 @@ import com.example.data.backup.BackupPayload
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.CategoryRuleEntity
+import com.example.data.local.DebtEntryEntity
+import com.example.data.local.DebtKind
 import com.example.data.local.DefaultCategories
 import com.example.data.local.DefaultWallets
 import com.example.data.local.MasroofiDao
+import com.example.data.local.PersonEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.TransactionSource
 import com.example.data.local.TransactionType
 import com.example.data.preferences.AiProviderType
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.SecureKeyStorage
+import com.example.domain.FinancialCalculator
 import com.example.domain.MoneyUtils
 import com.example.domain.ai.AiParseResult
 import com.example.domain.ai.AiProviderClient
@@ -45,6 +49,11 @@ class FinanceRepository(
     val allTransactionsFlow: Flow<List<TransactionEntity>> = dao.observeAllTransactions()
     val allBudgetsFlow: Flow<List<BudgetEntity>> = dao.observeAllBudgets()
     val categoryRulesFlow: Flow<List<CategoryRuleEntity>> = dao.observeCategoryRules()
+    val allPeopleFlow: Flow<List<PersonEntity>> = dao.observeAllPeople()
+    val allDebtEntriesFlow: Flow<List<DebtEntryEntity>> = dao.observeAllDebtEntries()
+
+    fun observeDebtEntriesForPerson(personId: String): Flow<List<DebtEntryEntity>> =
+        dao.observeDebtEntriesForPerson(personId)
 
     private val manualSaveMutex = Mutex()
     private var lastManualSaveSignature: String? = null
@@ -350,6 +359,207 @@ class FinanceRepository(
         dao.deleteBudgetById(budgetId)
     }
 
+    // --- People & Debts (ليا وعليا) ---
+
+    suspend fun savePerson(
+        existingId: String? = null,
+        name: String,
+        phone: String = "",
+        notes: String = "",
+        isArchived: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<PersonEntity> {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال اسم الشخص"))
+        }
+        val existing = existingId?.let { dao.getPersonById(it) }
+        val entity = PersonEntity(
+            id = existingId ?: UUID.randomUUID().toString(),
+            name = cleanName,
+            phone = phone.trim(),
+            notes = notes.trim(),
+            isArchived = isArchived,
+            createdAt = existing?.createdAt ?: nowMillis,
+            updatedAt = nowMillis
+        )
+        dao.upsertPerson(entity)
+        return Result.success(entity)
+    }
+
+    suspend fun archivePerson(
+        personId: String,
+        archived: Boolean = true,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<PersonEntity> {
+        val existing = dao.getPersonById(personId)
+            ?: return Result.failure(IllegalArgumentException("الشخص غير موجود"))
+        val updated = existing.copy(isArchived = archived, updatedAt = nowMillis)
+        dao.upsertPerson(updated)
+        return Result.success(updated)
+    }
+
+    /**
+     * Deletes a person and cascades deletion to all associated debt_entries via ForeignKey.CASCADE.
+     */
+    suspend fun deletePerson(personId: String): PersonEntity? {
+        val existing = dao.getPersonById(personId)
+        dao.deletePersonById(personId)
+        return existing
+    }
+
+    suspend fun addDebtEntry(
+        personId: String,
+        kind: DebtKind,
+        amountMinorUnits: Long,
+        currencyCode: String? = null,
+        entryDate: Long = System.currentTimeMillis(),
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueDate: Long? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<DebtEntryEntity> {
+        if (amountMinorUnits <= 0L) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال مبلغ صحيح أكبر من الصفر"))
+        }
+        val person = dao.getPersonById(personId)
+            ?: return Result.failure(IllegalArgumentException("الشخص غير موجود"))
+        val effectiveCurrency = currencyCode?.trim()?.takeIf { it.isNotEmpty() }
+            ?: preferencesRepository.getSnapshot().currencyCode
+        val normalizedWalletId = DefaultWallets.fromId(walletId).id
+
+        val entry = DebtEntryEntity(
+            id = UUID.randomUUID().toString(),
+            personId = person.id,
+            kind = kind,
+            amountMinorUnits = amountMinorUnits,
+            currencyCode = effectiveCurrency,
+            entryDate = entryDate,
+            walletId = normalizedWalletId,
+            note = note.trim(),
+            affectsBalance = affectsBalance,
+            dueDate = dueDate,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        )
+        dao.upsertDebtEntry(entry)
+        return Result.success(entry)
+    }
+
+    suspend fun updateDebtEntry(
+        entry: DebtEntryEntity,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<DebtEntryEntity> {
+        if (entry.amountMinorUnits <= 0L) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال مبلغ صحيح أكبر من الصفر"))
+        }
+        val existing = dao.getDebtEntryById(entry.id)
+            ?: return Result.failure(IllegalArgumentException("سجل المديونية غير موجود"))
+        dao.getPersonById(entry.personId)
+            ?: return Result.failure(IllegalArgumentException("الشخص غير موجود"))
+
+        val updated = entry.copy(
+            currencyCode = entry.currencyCode.trim().ifEmpty { existing.currencyCode },
+            walletId = DefaultWallets.fromId(entry.walletId).id,
+            note = entry.note.trim(),
+            createdAt = existing.createdAt,
+            updatedAt = nowMillis
+        )
+        dao.upsertDebtEntry(updated)
+        return Result.success(updated)
+    }
+
+    suspend fun updateDebtEntry(
+        entryId: String,
+        kind: DebtKind,
+        amountMinorUnits: Long,
+        currencyCode: String? = null,
+        entryDate: Long,
+        walletId: String = DefaultWallets.CASH,
+        note: String = "",
+        affectsBalance: Boolean = true,
+        dueDate: Long? = null,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<DebtEntryEntity> {
+        if (amountMinorUnits <= 0L) {
+            return Result.failure(IllegalArgumentException("يرجى إدخال مبلغ صحيح أكبر من الصفر"))
+        }
+        val existing = dao.getDebtEntryById(entryId)
+            ?: return Result.failure(IllegalArgumentException("سجل المديونية غير موجود"))
+        dao.getPersonById(existing.personId)
+            ?: return Result.failure(IllegalArgumentException("الشخص غير موجود"))
+
+        val updated = existing.copy(
+            kind = kind,
+            amountMinorUnits = amountMinorUnits,
+            currencyCode = currencyCode?.trim()?.takeIf { it.isNotEmpty() } ?: existing.currencyCode,
+            entryDate = entryDate,
+            walletId = DefaultWallets.fromId(walletId).id,
+            note = note.trim(),
+            affectsBalance = affectsBalance,
+            dueDate = dueDate,
+            updatedAt = nowMillis
+        )
+        dao.upsertDebtEntry(updated)
+        return Result.success(updated)
+    }
+
+    suspend fun deleteDebtEntry(entryId: String): DebtEntryEntity? {
+        val existing = dao.getDebtEntryById(entryId)
+        dao.deleteDebtEntryById(entryId)
+        return existing
+    }
+
+    /**
+     * Inserts one balancing entry for the active/requested currency so the person's net balance
+     * becomes 0: REPAID_TO_ME when net > 0 (they owed me), or I_REPAID when net < 0 (I owed them),
+     * with note "تسوية".
+     */
+    suspend fun settlePerson(
+        personId: String,
+        currencyCode: String? = null,
+        walletId: String = DefaultWallets.CASH,
+        affectsBalance: Boolean = true,
+        entryDate: Long = System.currentTimeMillis(),
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<DebtEntryEntity> {
+        val person = dao.getPersonById(personId)
+            ?: return Result.failure(IllegalArgumentException("الشخص غير موجود"))
+        val targetCurrency = currencyCode?.trim()?.takeIf { it.isNotEmpty() }
+            ?: preferencesRepository.getSnapshot().currencyCode
+        val entries = dao.getDebtEntriesForPerson(person.id)
+        val personBalance = FinancialCalculator.calculatePersonDebtBalance(
+            person = person,
+            entries = entries,
+            activeCurrencyCode = targetCurrency
+        )
+        val net = personBalance.netMinorUnits
+        if (net == 0L) {
+            return Result.failure(IllegalStateException("الحساب مسوّى بالفعل ولا يوجد رصيد متبقٍ"))
+        }
+
+        val balancingKind = if (net > 0L) DebtKind.REPAID_TO_ME else DebtKind.I_REPAID
+        val balancingAmount = kotlin.math.abs(net)
+
+        val balancingEntry = DebtEntryEntity(
+            id = UUID.randomUUID().toString(),
+            personId = person.id,
+            kind = balancingKind,
+            amountMinorUnits = balancingAmount,
+            currencyCode = targetCurrency,
+            entryDate = entryDate,
+            walletId = DefaultWallets.fromId(walletId).id,
+            note = "تسوية",
+            affectsBalance = affectsBalance,
+            dueDate = null,
+            createdAt = nowMillis,
+            updatedAt = nowMillis
+        )
+        dao.upsertDebtEntry(balancingEntry)
+        return Result.success(balancingEntry)
+    }
+
     // --- AI Parsing & Provider Orchestration ---
 
     suspend fun parseMultiTransactionsWithAi(
@@ -487,6 +697,8 @@ class FinanceRepository(
         val transactions = dao.getAllTransactions()
         val budgets = dao.getAllBudgets()
         val rules = dao.getAllCategoryRules()
+        val people = dao.getAllPeople()
+        val debtEntries = dao.getAllDebtEntries()
 
         return BackupExportManager.createBackupJsonString(
             currencyCode = prefs.currencyCode,
@@ -496,7 +708,9 @@ class FinanceRepository(
             categories = categories,
             transactions = transactions,
             budgets = budgets,
-            categoryRules = rules
+            categoryRules = rules,
+            people = people,
+            debtEntries = debtEntries
         )
     }
 
@@ -511,7 +725,9 @@ class FinanceRepository(
                         categories = payload.categories,
                         transactions = payload.transactions,
                         budgets = payload.budgets,
-                        rules = payload.categoryRules
+                        rules = payload.categoryRules,
+                        people = payload.people,
+                        debtEntries = payload.debtEntries
                     )
                     preferencesRepository.restoreBackupSettings(
                         currencyCode = payload.currencyCode,
@@ -526,7 +742,9 @@ class FinanceRepository(
                         categories = payload.categories,
                         transactions = payload.transactions,
                         budgets = payload.budgets,
-                        rules = payload.categoryRules
+                        rules = payload.categoryRules,
+                        people = payload.people,
+                        debtEntries = payload.debtEntries
                     )
                     if (!currentPrefs.openingBalanceConfigured && payload.openingBalanceConfigured) {
                         preferencesRepository.setOpeningBalance(payload.openingBalanceMinorUnits)
