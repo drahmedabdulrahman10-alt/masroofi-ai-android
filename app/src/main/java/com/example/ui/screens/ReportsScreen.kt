@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -31,6 +33,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,12 +41,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,11 +56,18 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.TransactionEntity
 import com.example.domain.BudgetStatus
 import com.example.domain.MoneyUtils
+import com.example.domain.report.PeriodReport
+import com.example.domain.report.PeriodReportHtml
 import com.example.ui.components.CategoryDonutAndBarsChart
 import com.example.ui.components.DailySpendingTrendChart
+import com.example.ui.print.ReportPrinter
 import com.example.ui.viewmodel.MasroofiUiState
 import com.example.ui.viewmodel.MasroofiViewModel
 import com.example.ui.viewmodel.ReportPeriodFilter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,12 +80,38 @@ fun ReportsScreen(
     onRequestSmartSummary: () -> Unit,
     onEditTransaction: (TransactionEntity) -> Unit,
     onDeleteTransaction: (TransactionEntity) -> Unit,
+    onBuildPeriodReport: suspend () -> PeriodReport? = { null },
+    onExportPeriodCsv: suspend () -> String = { "" },
+    onGetPeriodCsvFilename: () -> String = { "masroofi_report.csv" },
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val financeColors = MasroofiFinanceTheme.colors
     val summary = uiState.reportSummary
     val currency = uiState.preferences.currencySymbol
     val hideBalances = uiState.preferences.hideBalances
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val hasPeriodTransactions = uiState.reportPeriodTransactions.isNotEmpty()
+    val exportPeriodCsvLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val csv = onExportPeriodCsv()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csv.toByteArray(StandardCharsets.UTF_8))
+                        }
+                    }
+                    onShowMessage("تم تصدير تقرير الفترة إلى ملف CSV بنجاح.")
+                } catch (e: Exception) {
+                    onShowMessage("فشل تصدير ملف CSV: ${e.message}")
+                }
+            }
+        }
+    }
     val categoriesMap = remember(uiState.categories) {
         uiState.categories.associateBy { it.id }
     }
@@ -174,6 +212,82 @@ fun ReportsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // Print / Save as PDF & Period CSV Export Actions
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    val report = onBuildPeriodReport()
+                                    if (report == null) {
+                                        onShowMessage("تعذر تجهيز التقرير للطباعة.")
+                                        return@launch
+                                    }
+                                    val html = withContext(Dispatchers.Default) {
+                                        PeriodReportHtml.render(report)
+                                    }
+                                    val jobName = "مصروفي - تقرير ${report.periodStartIso} إلى ${report.periodEndIso}"
+                                    ReportPrinter.printHtml(
+                                        context = context,
+                                        html = html,
+                                        jobName = jobName,
+                                        onError = onShowMessage
+                                    )
+                                } catch (e: Exception) {
+                                    onShowMessage("فشل تجهيز التقرير للطباعة: ${e.message}")
+                                }
+                            }
+                        },
+                        enabled = hasPeriodTransactions,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag("print_period_report_button")
+                    ) {
+                        Icon(
+                            imageVector = MasroofiIcons.ReceiptLong,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("طباعة / حفظ PDF", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            exportPeriodCsvLauncher.launch(onGetPeriodCsvFilename())
+                        },
+                        enabled = hasPeriodTransactions,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 44.dp)
+                            .testTag("export_period_csv_button")
+                    ) {
+                        Icon(
+                            imageVector = MasroofiIcons.TableView,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("تصدير CSV للفترة", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+
+                if (!hasPeriodTransactions) {
+                    Text(
+                        text = "لا توجد معاملات في هذه الفترة للطباعة أو التصدير.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -541,6 +655,7 @@ fun ReportsScreen(
                 }
             }
         }
+
     }
 }
 

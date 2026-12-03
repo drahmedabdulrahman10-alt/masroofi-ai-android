@@ -26,6 +26,8 @@ import com.example.data.repository.RestoreMode
 import com.example.domain.FinancialCalculator
 import com.example.domain.FinancialSummary
 import com.example.domain.MoneyUtils
+import com.example.domain.report.PeriodReport
+import com.example.domain.report.PeriodReportBuilder
 import com.example.domain.ai.AiParseResult
 import com.example.domain.ai.AiServiceException
 import com.example.domain.ai.ProposedTransactionDraft
@@ -1059,6 +1061,44 @@ class MasroofiViewModel(
     suspend fun createBackupJson(): String = repository.createBackupJson()
 
     suspend fun exportCsvString(): String = repository.exportCsvString()
+
+    suspend fun buildCurrentPeriodReport(): PeriodReport = withContext(Dispatchers.Default) {
+        val state = uiState.value
+        val (reportStart, reportEnd, _) = resolveReportPeriodBounds(
+            filter = state.reportPeriodFilter,
+            customStartIso = state.customReportStartIso,
+            customEndIso = state.customReportEndIso
+        )
+        PeriodReportBuilder.build(
+            periodStartMillis = reportStart,
+            periodEndMillis = reportEnd,
+            periodLabel = state.reportPeriodFilter.arabicLabel,
+            allTransactions = state.allTransactions,
+            categories = state.categories,
+            openingBalanceMinorUnits = state.preferences.openingBalanceMinorUnits,
+            currencyCode = state.preferences.currencyCode,
+            currencySymbol = state.preferences.currencySymbol,
+            refundAccountingMode = state.preferences.refundAccountingMode
+        )
+    }
+
+    suspend fun exportCurrentPeriodCsvString(): String = withContext(Dispatchers.Default) {
+        val report = buildCurrentPeriodReport()
+        val categoriesMap = uiState.value.categories.associateBy { it.id }
+        BackupExportManager.exportTransactionsToCsv(report.periodTransactions, categoriesMap)
+    }
+
+    fun currentReportCsvFilename(): String {
+        val state = uiState.value
+        val (reportStart, reportEnd, _) = resolveReportPeriodBounds(
+            filter = state.reportPeriodFilter,
+            customStartIso = state.customReportStartIso,
+            customEndIso = state.customReportEndIso
+        )
+        val startIso = MoneyUtils.epochMillisToIsoDate(reportStart)
+        val endIso = MoneyUtils.epochMillisToIsoDate(reportEnd)
+        return "masroofi_report_${startIso}_${endIso}.csv"
+    }
 
     fun validateBackupFileContent(rawJson: String) {
         val preview = BackupExportManager.validateAndPreviewBackupJson(rawJson)

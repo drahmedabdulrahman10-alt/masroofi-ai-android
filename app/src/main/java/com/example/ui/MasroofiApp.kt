@@ -337,7 +337,11 @@ private fun MasroofiAppContent(
                                         },
                                         onDeleteTransaction = { tx ->
                                             pendingDeleteTransactionId = tx.id
-                                        }
+                                        },
+                                        onBuildPeriodReport = viewModel::buildCurrentPeriodReport,
+                                        onExportPeriodCsv = viewModel::exportCurrentPeriodCsvString,
+                                        onGetPeriodCsvFilename = viewModel::currentReportCsvFilename,
+                                        onShowMessage = viewModel::showMessage
                                     )
                                 }
 
