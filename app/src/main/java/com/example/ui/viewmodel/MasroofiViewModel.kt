@@ -34,6 +34,9 @@ import com.example.domain.DebtSummary
 import com.example.domain.FinancialCalculator
 import com.example.domain.FinancialSummary
 import com.example.domain.MoneyUtils
+import com.example.domain.SpendingPlan
+import com.example.domain.SpendingPlanCalculator
+import com.example.domain.SpendingPlanStatus
 import com.example.domain.report.PeriodReport
 import com.example.domain.report.PeriodReportBuilder
 import com.example.domain.ai.AiParseResult
@@ -53,6 +56,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
@@ -102,6 +106,8 @@ data class MasroofiUiState(
     val quickTemplates: List<QuickTransactionTemplate> = emptyList(),
     val selectedHomeYearMonth: String = MoneyUtils.currentYearMonth(),
     val selectedHomeWalletFilter: String = DefaultWallets.ALL,
+    val spendingPlanStatus: SpendingPlanStatus? = null,
+    val legacyOverallMonthBudgetMinorUnits: Long? = null,
     val homeSummary: FinancialSummary = FinancialCalculator.buildSummary(
         openingBalanceMinorUnits = 0L,
         openingBalanceConfigured = false,
@@ -156,6 +162,8 @@ data class MasroofiUiState(
 private data class AnalyticsFilterState(
     val selectedHomeYearMonth: String = MoneyUtils.currentYearMonth(),
     val selectedHomeWalletFilter: String = DefaultWallets.ALL,
+    val spendingPlanStatus: SpendingPlanStatus? = null,
+    val legacyOverallMonthBudgetMinorUnits: Long? = null,
     val reportPeriodFilter: ReportPeriodFilter = ReportPeriodFilter.CURRENT_MONTH,
     val customReportStartIso: String = MoneyUtils.todayIsoDate(),
     val customReportEndIso: String = MoneyUtils.todayIsoDate(),
@@ -206,6 +214,8 @@ private data class ComputedLedgerBundle(
     val debtSummary: DebtSummary,
     val filterState: AnalyticsFilterState,
     val homeSummary: FinancialSummary,
+    val spendingPlanStatus: SpendingPlanStatus?,
+    val legacyOverallMonthBudgetMinorUnits: Long?,
     val reportSummary: FinancialSummary,
     val reportPeriodTransactions: List<TransactionEntity>,
     val filteredHistoryTransactions: List<TransactionEntity>,
@@ -375,6 +385,22 @@ class MasroofiViewModel(
             activeCurrencyCode = prefs.currencyCode
         )
 
+        val today = LocalDate.now()
+        val spendingPlanStatus = SpendingPlanCalculator.evaluate(
+            plan = prefs.spendingPlan,
+            transactions = transactions,
+            activeCurrencyCode = prefs.currencyCode,
+            today = today
+        )
+        val currentYm = MoneyUtils.currentYearMonth()
+        val legacyOverallMonthBudgetMinorUnits = if (prefs.spendingPlan == null) {
+            budgets.firstOrNull {
+                it.yearMonth == currentYm && it.categoryId == null && it.limitMinorUnits > 0L
+            }?.limitMinorUnits
+        } else {
+            null
+        }
+
         val filteredHistory = applyHistoryFilters(transactions, filters.historyFilter)
         val templates = buildQuickTemplates(transactions, categories)
 
@@ -388,6 +414,8 @@ class MasroofiViewModel(
             debtSummary = debtSummary,
             filterState = filters,
             homeSummary = homeSummary,
+            spendingPlanStatus = spendingPlanStatus,
+            legacyOverallMonthBudgetMinorUnits = legacyOverallMonthBudgetMinorUnits,
             reportSummary = reportSummary,
             reportPeriodTransactions = reportTxs,
             filteredHistoryTransactions = filteredHistory,
@@ -414,6 +442,8 @@ class MasroofiViewModel(
             quickTemplates = bundle.quickTemplates,
             selectedHomeYearMonth = bundle.filterState.selectedHomeYearMonth,
             selectedHomeWalletFilter = bundle.filterState.selectedHomeWalletFilter,
+            spendingPlanStatus = bundle.spendingPlanStatus,
+            legacyOverallMonthBudgetMinorUnits = bundle.legacyOverallMonthBudgetMinorUnits,
             homeSummary = bundle.homeSummary,
             reportPeriodFilter = bundle.filterState.reportPeriodFilter,
             customReportStartIso = bundle.filterState.customReportStartIso,
@@ -448,6 +478,19 @@ class MasroofiViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = MasroofiUiState()
     )
+
+    init {
+        viewModelScope.launch {
+            computedLedgerFlow
+                .map { it.spendingPlanStatus }
+                .distinctUntilChanged()
+                .collect { planStatus ->
+                    if (planStatus != null && planStatus.wasRolledOver) {
+                        repository.preferencesRepository.setSpendingPlan(planStatus.effectivePlan)
+                    }
+                }
+        }
+    }
 
     // --- Snackbar, Undo & UI Feedback ---
 
@@ -844,6 +887,54 @@ class MasroofiViewModel(
         viewModelScope.launch {
             repository.deleteBudget(budgetId)
             showSnackbar("تم حذف الميزانية")
+        }
+    }
+
+    // --- Spending Plan (خطة الصرف) ---
+
+    fun saveSpendingPlan(
+        amountText: String,
+        startIsoDate: String,
+        endIsoDate: String,
+        autoRenew: Boolean,
+        onSuccess: () -> Unit = {}
+    ) {
+        val minor = MoneyUtils.parseAmountToMinorUnits(amountText)
+        if (minor == null || minor <= 0L) {
+            showSnackbar("يرجى إدخال مبلغ صحيح أكبر من الصفر")
+            return
+        }
+        val startDate = SpendingPlanCalculator.parseIsoDateOrNull(startIsoDate)
+        val endDate = SpendingPlanCalculator.parseIsoDateOrNull(endIsoDate)
+        if (startDate == null || endDate == null) {
+            showSnackbar("تاريخ غير صالح، يرجى استخدام الصيغة YYYY-MM-DD")
+            return
+        }
+        if (endDate.isBefore(startDate)) {
+            showSnackbar("تاريخ النهاية لازم يكون نفس تاريخ البداية أو بعده")
+            return
+        }
+        viewModelScope.launch {
+            val existingCreatedAt = uiState.value.preferences.spendingPlan?.createdAt
+                ?.takeIf { it > 0L } ?: System.currentTimeMillis()
+            repository.preferencesRepository.setSpendingPlan(
+                SpendingPlan(
+                    amountMinorUnits = minor,
+                    startIsoDate = startDate.toString(),
+                    endIsoDate = endDate.toString(),
+                    autoRenew = autoRenew,
+                    createdAt = existingCreatedAt
+                )
+            )
+            showSnackbar("تم حفظ خطة الصرف")
+            onSuccess()
+        }
+    }
+
+    fun clearSpendingPlan() {
+        viewModelScope.launch {
+            repository.preferencesRepository.clearSpendingPlan()
+            showSnackbar("تم إنهاء خطة الصرف")
         }
     }
 

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.local.RefundAccountingMode
+import com.example.domain.SpendingPlan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -90,7 +91,8 @@ data class AppPreferencesState(
     val lastAutoBackupAt: Long? = null,
     val lastAutoBackupError: String? = null,
     val lastBackupAt: Long? = null,
-    val backupBannerDismissedUntil: Long = 0L
+    val backupBannerDismissedUntil: Long = 0L,
+    val spendingPlan: SpendingPlan? = null
 )
 
 class AppPreferencesRepository(
@@ -123,6 +125,11 @@ class AppPreferencesRepository(
         val LAST_AUTO_BACKUP_ERROR = stringPreferencesKey("last_auto_backup_error")
         val LAST_BACKUP_AT = longPreferencesKey("last_backup_at")
         val BACKUP_BANNER_DISMISSED_UNTIL = longPreferencesKey("backup_banner_dismissed_until")
+        val SPENDING_PLAN_AMOUNT_MINOR = longPreferencesKey("spending_plan_amount_minor")
+        val SPENDING_PLAN_START_ISO = stringPreferencesKey("spending_plan_start_iso")
+        val SPENDING_PLAN_END_ISO = stringPreferencesKey("spending_plan_end_iso")
+        val SPENDING_PLAN_AUTO_RENEW = booleanPreferencesKey("spending_plan_auto_renew")
+        val SPENDING_PLAN_CREATED_AT = longPreferencesKey("spending_plan_created_at")
     }
 
     val preferencesFlow: Flow<AppPreferencesState> = dataStore.data.map { prefs ->
@@ -147,6 +154,21 @@ class AppPreferencesRepository(
                 prefs[Keys.AUTO_BACKUP_FREQUENCY] ?: AutoBackupFrequency.DAILY.name
             )
         }.getOrDefault(AutoBackupFrequency.DAILY)
+
+        val planAmount = prefs[Keys.SPENDING_PLAN_AMOUNT_MINOR]
+        val planStart = prefs[Keys.SPENDING_PLAN_START_ISO]?.takeIf { it.isNotBlank() }
+        val planEnd = prefs[Keys.SPENDING_PLAN_END_ISO]?.takeIf { it.isNotBlank() }
+        val spendingPlan = if (planAmount != null && planAmount > 0L && planStart != null && planEnd != null) {
+            SpendingPlan(
+                amountMinorUnits = planAmount,
+                startIsoDate = planStart,
+                endIsoDate = planEnd,
+                autoRenew = prefs[Keys.SPENDING_PLAN_AUTO_RENEW] ?: false,
+                createdAt = prefs[Keys.SPENDING_PLAN_CREATED_AT] ?: 0L
+            )
+        } else {
+            null
+        }
 
         AppPreferencesState(
             currencyCode = currency.code,
@@ -175,7 +197,8 @@ class AppPreferencesRepository(
             lastAutoBackupAt = prefs[Keys.LAST_AUTO_BACKUP_AT],
             lastAutoBackupError = prefs[Keys.LAST_AUTO_BACKUP_ERROR]?.takeIf { it.isNotBlank() },
             lastBackupAt = prefs[Keys.LAST_BACKUP_AT],
-            backupBannerDismissedUntil = prefs[Keys.BACKUP_BANNER_DISMISSED_UNTIL] ?: 0L
+            backupBannerDismissedUntil = prefs[Keys.BACKUP_BANNER_DISMISSED_UNTIL] ?: 0L,
+            spendingPlan = spendingPlan
         )
     }
 
@@ -293,6 +316,26 @@ class AppPreferencesRepository(
     suspend fun dismissBackupBannerUntil(untilTimestampMillis: Long) {
         dataStore.edit { prefs ->
             prefs[Keys.BACKUP_BANNER_DISMISSED_UNTIL] = untilTimestampMillis
+        }
+    }
+
+    suspend fun setSpendingPlan(plan: SpendingPlan) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SPENDING_PLAN_AMOUNT_MINOR] = plan.amountMinorUnits
+            prefs[Keys.SPENDING_PLAN_START_ISO] = plan.startIsoDate
+            prefs[Keys.SPENDING_PLAN_END_ISO] = plan.endIsoDate
+            prefs[Keys.SPENDING_PLAN_AUTO_RENEW] = plan.autoRenew
+            prefs[Keys.SPENDING_PLAN_CREATED_AT] = plan.createdAt
+        }
+    }
+
+    suspend fun clearSpendingPlan() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.SPENDING_PLAN_AMOUNT_MINOR)
+            prefs.remove(Keys.SPENDING_PLAN_START_ISO)
+            prefs.remove(Keys.SPENDING_PLAN_END_ISO)
+            prefs.remove(Keys.SPENDING_PLAN_AUTO_RENEW)
+            prefs.remove(Keys.SPENDING_PLAN_CREATED_AT)
         }
     }
 

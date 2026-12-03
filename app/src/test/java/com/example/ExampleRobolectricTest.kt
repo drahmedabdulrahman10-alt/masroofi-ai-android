@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -28,6 +30,7 @@ import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.SecureKeyStorage
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.RestoreMode
+import com.example.domain.MoneyUtils
 import com.example.domain.ai.AiProviderClient
 import com.example.domain.ai.AiServiceException
 import com.example.domain.ai.ProposedTransactionDraft
@@ -341,5 +344,63 @@ class ExampleRobolectricTest {
             runBlocking { prefsRepository.getSnapshot().colorTheme == AppColorTheme.NILE_GOLD }
         }
         assertEquals(AppColorTheme.NILE_GOLD, runBlocking { prefsRepository.getSnapshot().colorTheme })
+    }
+
+    @Test
+    fun `home spending plan card handles empty state, legacy budget hint, plan creation, calculator, and hideBalances`() {
+        val currentYm = MoneyUtils.currentYearMonth()
+        runBlocking {
+            repository.saveBudget(currentYm, null, 500_000L).getOrThrow()
+        }
+
+        val viewModel = MasroofiViewModel(repository)
+        composeTestRule.setContent {
+            MasroofiApp(viewModel = viewModel)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            composeTestRule.onAllNodesWithTag("home_screen_list").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithTag("home_screen_list")
+            .performScrollToNode(hasTestTag("home_spending_plan_card"))
+        composeTestRule.onNodeWithTag("home_spending_plan_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("legacy_budget_migration_hint").assertIsDisplayed()
+
+        // Open standalone calculator and convert to plan
+        composeTestRule.onNodeWithTag("open_daily_calculator_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("calc_amount_input").performTextInput("3000")
+        composeTestRule.onNodeWithTag("calc_result_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("calc_convert_to_plan_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        // Prefilled plan dialog is open -> adjust amount to 5000 and save
+        composeTestRule.onNodeWithTag("spending_plan_amount_input").performTextClearance()
+        composeTestRule.onNodeWithTag("spending_plan_amount_input").performTextInput("5000")
+        composeTestRule.onNodeWithTag("save_spending_plan_btn").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            runBlocking { prefsRepository.getSnapshot().spendingPlan != null }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("spending_plan_daily_allowance").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("spending_plan_left_today").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("spending_plan_totals_row").assertIsDisplayed()
+
+        // Verify hideBalances masks the amounts
+        runBlocking { prefsRepository.setHideBalances(true) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("spending_plan_daily_allowance").assertTextContains("••••", substring = true)
+
+        // End the plan -> scroll past the card so buttons clear any bottom snackbar, then click
+        composeTestRule.onNodeWithTag("home_screen_list")
+            .performScrollToNode(hasTestTag("home_category_spending_card"))
+        composeTestRule.onNodeWithTag("end_spending_plan_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitUntil(timeoutMillis = 5_000L) {
+            runBlocking { prefsRepository.getSnapshot().spendingPlan == null }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("start_spending_plan_button").assertIsDisplayed()
     }
 }

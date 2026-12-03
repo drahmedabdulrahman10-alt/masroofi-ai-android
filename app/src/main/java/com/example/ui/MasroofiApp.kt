@@ -310,13 +310,8 @@ private fun MasroofiAppContent(
                                             pendingDeleteTransactionId = tx.id
                                         },
                                         onSaveOpeningBalance = viewModel::saveOpeningBalance,
-                                        onSaveMonthlyBudget = { amount ->
-                                            viewModel.saveMonthlyBudget(
-                                                yearMonth = uiState.selectedHomeYearMonth,
-                                                categoryId = null,
-                                                amountText = amount
-                                            )
-                                        },
+                                        onSaveSpendingPlan = viewModel::saveSpendingPlan,
+                                        onClearSpendingPlan = viewModel::clearSpendingPlan,
                                         onChangeMonth = viewModel::setHomeYearMonth,
                                         onSelectWalletFilter = viewModel::setHomeWalletFilter,
                                         onToggleHideBalances = viewModel::toggleHideBalances,
